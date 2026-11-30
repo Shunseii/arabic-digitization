@@ -320,9 +320,11 @@ export function applyReview(
     };
     // A billed result adds to the spend rollup and to the page's review cost
     // (with the new preview when the review changed the text), in the batch
-    // that records it. Unbilled results (errored, expired, canceled) add
-    // nothing.
-    const costStatements = ({
+    // that records it. Every result also sets the page's review outcome, so
+    // the book status shows it without reading page_reviews; a review that
+    // got through (applied or no changes) also sets reviewed_at and its word
+    // counts. Unbilled results (errored, expired, canceled) add no spend.
+    const recordStatements = ({
       record,
       preview,
       at,
@@ -333,8 +335,10 @@ export function applyReview(
     }): Statement[] => {
       const usage = record.usage ?? NO_USAGE;
       const billed = usage.inputTokens > 0 || usage.outputTokens > 0;
-      if (!billed && preview === null) return [];
       const cost = billed ? reviewCostUsd(usage) : 0;
+      const reviewed =
+        record.status === "applied" || record.status === "no_changes";
+      const stats = record.stats ?? NO_CHANGE;
       return [
         ...(billed
           ? [
@@ -363,9 +367,28 @@ export function applyReview(
         statement(
           `UPDATE files
               SET review_cost_usd = CASE WHEN ? THEN COALESCE(review_cost_usd, 0) + ? ELSE review_cost_usd END,
-                  preview = COALESCE(?, preview), updated_at = ?
+                  preview = COALESCE(?, preview),
+                  review_status = ?,
+                  reviewed_at = CASE WHEN ? THEN ? ELSE reviewed_at END,
+                  review_words_added = CASE WHEN ? THEN ? ELSE review_words_added END,
+                  review_words_removed = CASE WHEN ? THEN ? ELSE review_words_removed END,
+                  updated_at = ?
             WHERE file_id = ? AND ${notRecorded.sql}`,
-          [billed ? 1 : 0, cost, preview, at, msg.fileId, ...key],
+          [
+            billed ? 1 : 0,
+            cost,
+            preview,
+            record.status,
+            reviewed ? 1 : 0,
+            at,
+            reviewed ? 1 : 0,
+            stats.wordsAdded,
+            reviewed ? 1 : 0,
+            stats.wordsRemoved,
+            at,
+            msg.fileId,
+            ...key,
+          ],
         ),
       ];
     };
@@ -379,7 +402,7 @@ export function applyReview(
     ) =>
       db
         .batch([
-          ...costStatements({ record, preview, at: clock.now() }),
+          ...recordStatements({ record, preview, at: clock.now() }),
           ...extra,
           insertPageReview({ msg, at: clock.now(), record }),
           ...(record.status === "applied" || record.status === "no_changes"

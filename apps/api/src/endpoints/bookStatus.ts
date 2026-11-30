@@ -4,7 +4,7 @@ import { type EndpointHandler, WorkerContext } from "../http/context";
 import { NotFound, notFound } from "../http/errors";
 import { respond } from "../http/respond";
 import { costUsd } from "../lib/cost";
-import { FileStatus } from "../types";
+import { FileStatus, QueuedReview } from "../types";
 
 export type FileStatusRow = Omit<
   typeof FileStatus.Type,
@@ -14,7 +14,7 @@ export type FileStatusRow = Omit<
 };
 
 export const FILE_STATUS_COLUMNS =
-  "file_id, page_number, state, role, order_hint, preview, error, updated_at, text_edited_at, input_tokens, output_tokens, ocr_model, review_cost_usd";
+  "file_id, page_number, state, role, order_hint, preview, error, updated_at, text_edited_at, input_tokens, output_tokens, ocr_model, review_cost_usd, review_status, reviewed_at, review_words_added, review_words_removed";
 
 export const toFileStatus = ({
   ocr_model,
@@ -56,6 +56,10 @@ export const BookStatus = HttpApiEndpoint.get(
       success: Schema.Boolean,
       files: Schema.Array(FileStatus),
       files_total: Schema.Int,
+      review_queue: Schema.Array(QueuedReview).annotate({
+        description:
+          "Every page of the book waiting for an Opus review, even when `since` filtered `files`",
+      }),
     }),
     error: NotFound,
   },
@@ -84,16 +88,23 @@ export const bookStatus: EndpointHandler<typeof BookStatus> = ({
 			 WHERE book_id = ? AND updated_at > ? ORDER BY ${ORDER_BY}`,
           ).bind(params.bookId, since);
 
-    // One round trip: the book check, the file count, and the files.
-    const [bookResult, totalResult, filesResult] = yield* Effect.promise(() =>
-      env.DB.batch<unknown>([
-        env.DB.prepare("SELECT id FROM books WHERE id = ?").bind(params.bookId),
-        env.DB.prepare(
-          "SELECT COALESCE(SUM(n), 0) AS n FROM book_state_counts WHERE book_id = ?",
-        ).bind(params.bookId),
-        filesQuery,
-      ]),
-    );
+    // One round trip: the book check, the file count, the files, and the
+    // book's queued reviews (idx_review_queue_book: only this book's rows).
+    const [bookResult, totalResult, filesResult, queueResult] =
+      yield* Effect.promise(() =>
+        env.DB.batch<unknown>([
+          env.DB.prepare("SELECT id FROM books WHERE id = ?").bind(
+            params.bookId,
+          ),
+          env.DB.prepare(
+            "SELECT COALESCE(SUM(n), 0) AS n FROM book_state_counts WHERE book_id = ?",
+          ).bind(params.bookId),
+          filesQuery,
+          env.DB.prepare(
+            "SELECT file_id, instance_id IS NOT NULL AS in_review FROM review_queue WHERE book_id = ?",
+          ).bind(params.bookId),
+        ]),
+      );
     if (!bookResult?.results.length) {
       return yield* notFound(`Book '${params.bookId}' not found`);
     }
@@ -101,9 +112,21 @@ export const bookStatus: EndpointHandler<typeof BookStatus> = ({
     const rows = (filesResult?.results ?? []) as FileStatusRow[];
 
     const files = rows.map(toFileStatus);
+    const queued = (queueResult?.results ?? []) as {
+      file_id: string;
+      in_review: number;
+    }[];
 
     return respond({
       endpoint: BookStatus,
-      body: { success: true, files, files_total: total?.n ?? 0 },
+      body: {
+        success: true,
+        files,
+        files_total: total?.n ?? 0,
+        review_queue: queued.map((q) => ({
+          file_id: q.file_id,
+          in_review: q.in_review === 1,
+        })),
+      },
     });
   });

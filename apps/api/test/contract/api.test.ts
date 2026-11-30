@@ -865,15 +865,57 @@ describe("book status", () => {
     });
   });
 
+  it("lists the book's queued reviews, pending and in a batch, on every call", async () => {
+    await seedBook({ h, id: "status-q" });
+    await seedFiles({
+      h,
+      bookId: "status-q",
+      files: [
+        { fileId: "sq-pending" },
+        { fileId: "sq-batch" },
+        { fileId: "sq-none" },
+      ],
+    });
+    await h.sql([
+      {
+        sql: `INSERT INTO review_queue (file_id, book_id, queued_at, instance_id, attempts, requested)
+              VALUES ('sq-pending', 'status-q', 1, NULL, 0, 0),
+                     ('sq-batch', 'status-q', 1, 'review-1', 0, 0)`,
+      },
+    ]);
+    const { counts } = await measured({
+      h,
+      request: () => h.api("/api/books/status-q/status?since=9999999999999"),
+    });
+    const response = await h.api(
+      "/api/books/status-q/status?since=9999999999999",
+    );
+    const body = (await response.json()) as {
+      files: unknown[];
+      review_queue: { file_id: string; in_review: boolean }[];
+    };
+    // A delta that returns no files still carries the whole queue.
+    expect(body.files).toEqual([]);
+    expect(
+      [...body.review_queue].sort((a, b) => a.file_id.localeCompare(b.file_id)),
+    ).toEqual([
+      { file_id: "sq-batch", in_review: true },
+      { file_id: "sq-pending", in_review: false },
+    ]);
+    // Only this book's queue rows are read (index entry plus row each).
+    expect(counts.d1RowsRead).toBeLessThanOrEqual(12);
+  });
+
   it("lists every file in page order with usage and cost", async () => {
     const { response, counts } = await measured({
       h,
       request: () => h.api("/api/books/status-1/status"),
     });
     expect(response.status).toBe(200);
-    expect(counts).toMatchObject({ d1Queries: 3, r2Reads: 0 });
-    // The book lookup, the counters, then the book's files: D1 counts about
-    // two rows read per file (index entry plus row).
+    expect(counts).toMatchObject({ d1Queries: 4, r2Reads: 0 });
+    // The book lookup, the counters, the book's files, then its queued
+    // reviews (none here, an index miss): D1 counts about two rows read per
+    // file (index entry plus row).
     expect(counts.d1RowsRead).toBeLessThanOrEqual(2 * FILE_COUNT + 10);
 
     const body = (await (await h.api("/api/books/status-1/status")).json()) as {
@@ -913,6 +955,10 @@ describe("book status", () => {
         outputTokens: 55,
       }),
       review_cost_usd: null,
+      review_status: null,
+      reviewed_at: null,
+      review_words_added: null,
+      review_words_removed: null,
     });
     expect(body.files.find((f) => f.file_id === "st-0000")).toMatchObject({
       state: "failed",
@@ -1050,6 +1096,10 @@ describe("recent files", () => {
       cost_usd: null,
       ocr_cost_usd: null,
       review_cost_usd: null,
+      review_status: null,
+      reviewed_at: null,
+      review_words_added: null,
+      review_words_removed: null,
       book_id: "recent-b",
       book_title: "كتاب ب",
     });
@@ -2024,11 +2074,12 @@ describe("page review", () => {
       run_started: true,
       instance_id: expect.stringMatching(ON_DEMAND_ID),
     });
-    // One D1 round trip; one row written (the queue row, WITHOUT ROWID).
+    // One D1 round trip; two rows written (the queue row, WITHOUT ROWID, and
+    // its idx_review_queue_book entry).
     expect(counts).toMatchObject({
       d1RoundTrips: 1,
       d1Queries: 4,
-      d1RowsWritten: 1,
+      d1RowsWritten: 2,
       workflowCreates: 1,
       r2Reads: 0,
       queueSends: 0,

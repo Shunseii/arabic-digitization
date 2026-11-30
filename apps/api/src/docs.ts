@@ -171,9 +171,16 @@ DELETE /api/books/:bookId
 GET /api/books/:bookId/status[?since=<epoch ms>]
   Per-file states (no text). Each file includes text_edited_at (epoch ms of the
   last hand edit, null if none).
-  200 -> { success, files: [ { file_id, page_number, state, role, order_hint, preview, error, updated_at, text_edited_at, input_tokens, output_tokens, cost_usd, ocr_cost_usd, review_cost_usd } ], files_total }
+  200 -> { success, files: [ { file_id, page_number, state, role, order_hint, preview, error, updated_at, text_edited_at, input_tokens, output_tokens, cost_usd, ocr_cost_usd, review_cost_usd, review_status, reviewed_at, review_words_added, review_words_removed } ], files_total, review_queue: [ { file_id, in_review } ] }
   // ocr_cost_usd (= cost_usd) is the OCR of the page's current text;
   // review_cost_usd is what its Opus reviews cost (null if never reviewed).
+  // review_status is the outcome of the page's latest Opus review try
+  // (applied, no_changes, failed, …; null if never tried); reviewed_at, with
+  // review_words_added/removed, is the last review that got through.
+  // review_queue lists every page of the book waiting for a review, even when
+  // since filtered files: in_review true = in a running batch, false = pending
+  // until the next run (every 3 hours on the hour, UTC). A page in the list is
+  // pending/in review whatever its review_status says.
   // With since, files holds only files whose updated_at > since; merge them
   // into the previous list by file_id. files_total always counts every file:
   // if the merged list is longer, files were deleted, so refetch without since.

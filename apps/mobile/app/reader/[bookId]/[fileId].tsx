@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { pageReviewState } from "@qiraa/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as SecureStore from "expo-secure-store";
@@ -24,6 +25,7 @@ import {
   IconButton,
   type IconName,
   Loading,
+  ReviewBadge,
   Segmented,
   T,
 } from "@/components/ui";
@@ -150,6 +152,9 @@ export default function ReaderScreen() {
 
   const pageLabel =
     currentFile?.page_number != null ? `Page ${currentFile.page_number}` : null;
+  const currentReview = currentFile
+    ? pageReviewState(currentFile, Date.now())
+    : null;
   const bottomClearance =
     insets.bottom + TOOLBAR_GAP + TOOLBAR_HEIGHT + TOOLBAR_GAP;
 
@@ -168,6 +173,7 @@ export default function ReaderScreen() {
               {pageLabel}
             </T>
           ) : null}
+          {currentReview ? <ReviewBadge review={currentReview} detail /> : null}
         </View>
         {currentFile ? (
           <View

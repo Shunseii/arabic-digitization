@@ -7,6 +7,8 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { Alert } from "react-native";
 import { api } from "@/lib/api";
+import { queryClient } from "@/lib/query";
+import { statusKey } from "@/lib/status";
 
 export { pageReviewBlockedReason };
 
@@ -27,7 +29,11 @@ export const estimatePageReview = async (): Promise<string> => {
 export const usePageReview = (bookId: string) => {
   const review = useMutation({
     mutationFn: (fileId: string) => api.reviewPage({ bookId, fileId }),
-    onSuccess: (res) => Alert.alert(pageReviewNotice(res)),
+    onSuccess: (res) => {
+      Alert.alert(pageReviewNotice(res));
+      // One delta refresh, so the page shows as pending (or in review).
+      queryClient.invalidateQueries({ queryKey: statusKey(bookId) });
+    },
     onError: (err) => Alert.alert("Could not queue the review", String(err)),
   });
 

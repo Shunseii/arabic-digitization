@@ -178,8 +178,29 @@ export const FileStatus = Schema.Struct({
   review_cost_usd: Schema.NullOr(Schema.Number).annotate({
     description: "What the page's Opus reviews cost; null if never reviewed",
   }),
+  review_status: Schema.NullOr(Schema.String).annotate({
+    description:
+      "Outcome of the page's latest Opus review try (applied, no_changes, failed, …); null if never tried",
+  }),
+  reviewed_at: Schema.NullOr(Schema.Int).annotate({
+    description:
+      "When an Opus review last got through (applied or no changes), epoch ms; null if never",
+  }),
+  review_words_added: Schema.NullOr(Schema.Int).annotate({
+    description: "Words that review added; null for older reviews",
+  }),
+  review_words_removed: Schema.NullOr(Schema.Int).annotate({
+    description: "Words that review removed; null for older reviews",
+  }),
 });
 export type FileStatus = typeof FileStatus.Type;
+
+// A page waiting for an Opus review: claimed by a running batch, or pending
+// until the next one starts.
+export const QueuedReview = Schema.Struct({
+  file_id: Schema.String,
+  in_review: Schema.Boolean,
+});
 
 // A file in the cross-book recent list: its status plus the book it's in.
 export const RecentFile = Schema.Struct({

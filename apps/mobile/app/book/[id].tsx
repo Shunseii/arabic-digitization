@@ -5,6 +5,7 @@ import {
   DEFAULT_REVIEW_COST_PER_PAGE_USD,
   type FileState,
   type FileStatus,
+  pageReviewState,
 } from "@qiraa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -35,6 +36,7 @@ import {
   IconButton,
   ListRow,
   Loading,
+  ReviewBadge,
   Segmented,
   Sheet,
   StatusLine,
@@ -874,6 +876,7 @@ const PageRow = memo(
     onMenu: (f: FileStatus, label: string) => void;
   }) => {
     const c = useColors();
+    const review = pageReviewState(file, Date.now());
     // A jumped-to row lights up, then fades out.
     const glow = useSharedValue(0);
     useEffect(() => {
@@ -914,11 +917,14 @@ const PageRow = memo(
             </View>
             <View className="flex-1 gap-1">
               <PagePreview file={file} label={label} paused={paused} />
-              <StatusLine
-                state={file.state}
-                paused={paused}
-                trailing={pageCostLabel(file)}
-              />
+              <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+                <StatusLine
+                  state={file.state}
+                  paused={paused}
+                  trailing={pageCostLabel(file)}
+                />
+                {review ? <ReviewBadge review={review} /> : null}
+              </View>
             </View>
           </Pressable>
           <IconButton

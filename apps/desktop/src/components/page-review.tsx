@@ -3,13 +3,14 @@ import {
   type FileStatus,
   pageReviewNotice,
 } from "@qiraa/shared";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, Dialog } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { usd } from "@/lib/format";
+import { statusKey } from "@/lib/status";
 
 export const ReviewIcon = Sparkles;
 
@@ -35,11 +36,14 @@ export const ReviewPageDialog = ({
     enabled: file !== null,
     staleTime: 5 * 60_000,
   });
+  const queryClient = useQueryClient();
   const review = useMutation({
     mutationFn: (fileId: string) => api.reviewPage({ bookId, fileId }),
     onSuccess: (res) => {
       onClose();
       onQueued(pageReviewNotice(res));
+      // One delta refresh, so the page shows as pending (or in review).
+      queryClient.invalidateQueries({ queryKey: statusKey(bookId) });
     },
   });
   const { reset } = review;

@@ -1,4 +1,4 @@
-import type { FileStatus } from "@qiraa/shared";
+import { type FileStatus, withReviewQueue } from "@qiraa/shared";
 import { api } from "@/lib/api";
 import { queryClient } from "@/lib/query";
 
@@ -26,9 +26,11 @@ const byPage = (a: FileStatus, b: FileStatus): number => {
  */
 export const loadStatus = async (bookId: string): Promise<FileStatus[]> => {
   const previous = queryClient.getQueryData<FileStatus[]>(statusKey(bookId));
-  if (!previous || previous.length === 0) {
-    return (await api.status({ bookId })).files;
-  }
+  const full = async () => {
+    const res = await api.status({ bookId });
+    return withReviewQueue(res.files, res.review_queue);
+  };
+  if (!previous || previous.length === 0) return full();
 
   const newest = previous.reduce((max, f) => Math.max(max, f.updated_at), 0);
   const delta = await api.status({
@@ -37,10 +39,9 @@ export const loadStatus = async (bookId: string): Promise<FileStatus[]> => {
   });
   const byId = new Map(previous.map((f) => [f.file_id, f]));
   for (const f of delta.files) byId.set(f.file_id, f);
-  if (byId.size !== delta.files_total) {
-    return (await api.status({ bookId })).files;
-  }
-  return [...byId.values()].sort(byPage);
+  if (byId.size !== delta.files_total) return full();
+  // The queue list is always complete, so it applies to every cached page.
+  return withReviewQueue([...byId.values()].sort(byPage), delta.review_queue);
 };
 
 /** Drops a deleted file from the cache, so the next refresh stays a delta. */

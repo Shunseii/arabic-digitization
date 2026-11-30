@@ -1,4 +1,4 @@
-import type { FileState } from "@qiraa/shared";
+import { type FileState, pageReviewState } from "@qiraa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronLeft,
@@ -34,6 +34,7 @@ import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { count } from "@/lib/format";
 import { Markdown } from "@/lib/markdown";
+import { REVIEW_TONE } from "@/lib/review-state";
 import { loadStatus, recentKey, statusKey } from "@/lib/status";
 import { type ReviewRouteState, reviewPath } from "@/routes/review";
 import { statusLabel, statusTone } from "@/theme";
@@ -122,6 +123,7 @@ export const ReaderScreen = () => {
   const notice = useNotice();
   const reviewBlocked = file ? reviewBlockedReason(file) : null;
 
+  const review = file ? pageReviewState(file, Date.now()) : null;
   const goTo = (target: string) => navigate(`/reader/${bookId}/${target}`);
   const pageNumber =
     file?.page_number != null ? count(file.page_number) : count(index + 1);
@@ -212,6 +214,9 @@ export const ReaderScreen = () => {
         </div>
         {file && (
           <Badge tone={statusTone[file.state]}>{statusLabel[file.state]}</Badge>
+        )}
+        {review && (
+          <Badge tone={REVIEW_TONE[review.kind]}>{review.detail}</Badge>
         )}
         {lastChange && (
           <Button

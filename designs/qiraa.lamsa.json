@@ -2633,6 +2633,19 @@
       },
       "type": "frame"
     },
+    "2ufxQXpQ": {
+      "index": "a3",
+      "name": "Review · Reviewed",
+      "parentId": "s2j9dPfG",
+      "style": {
+        "align-items": "center",
+        "display": "flex",
+        "flex-shrink": 0,
+        "gap": 4,
+        "margin-left": 6
+      },
+      "type": "frame"
+    },
     "2vQH4Nko": {
       "content": "Some uploads failed",
       "index": "a0",
@@ -6172,6 +6185,18 @@
         "variant": "filled"
       },
       "type": "instance"
+    },
+    "6M06m4u3": {
+      "icon": "clock",
+      "index": "a0",
+      "parentId": "l5gWyDoB",
+      "set": "lucide",
+      "style": {
+        "color": "{color.ink-3}",
+        "height": 12,
+        "width": 12
+      },
+      "type": "icon"
     },
     "6MDZcm1X": {
       "index": "aD",
@@ -21894,6 +21919,18 @@
       },
       "type": "frame"
     },
+    "LGx78rYM": {
+      "icon": "refresh-cw",
+      "index": "a0",
+      "parentId": "kb35tU3Y",
+      "set": "lucide",
+      "style": {
+        "color": "{color.accent}",
+        "height": 12,
+        "width": 12
+      },
+      "type": "icon"
+    },
     "LGxIi9ZC": {
       "index": "a0",
       "name": "Dot",
@@ -29813,6 +29850,18 @@
       },
       "type": "frame"
     },
+    "TGcJBgZK": {
+      "icon": "circle-check",
+      "index": "a0",
+      "parentId": "2ufxQXpQ",
+      "set": "lucide",
+      "style": {
+        "color": "{color.ok}",
+        "height": 12,
+        "width": 12
+      },
+      "type": "icon"
+    },
     "THcznQ3o": {
       "index": "a4",
       "name": "Page · 122",
@@ -32033,6 +32082,18 @@
         "width": 22
       },
       "type": "icon"
+    },
+    "VQyY5MEX": {
+      "index": "a2",
+      "name": "Review · Reviewed",
+      "parentId": "ZGSxw3vR",
+      "style": {
+        "align-items": "center",
+        "display": "flex",
+        "flex-shrink": 0,
+        "gap": 4
+      },
+      "type": "frame"
     },
     "VRvdqDzo": {
       "index": "a1",
@@ -38263,6 +38324,20 @@
       },
       "type": "frame"
     },
+    "baNDSse5": {
+      "content": "Reviewed 2 h ago · +3 −1 words",
+      "index": "a1",
+      "parentId": "VQyY5MEX",
+      "style": {
+        "color": "{color.ok}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-weight": 500,
+        "line-height": 1.35,
+        "white-space": "nowrap"
+      },
+      "type": "text"
+    },
     "bbNI2xRC": {
       "index": "a1",
       "name": "Title",
@@ -42863,6 +42938,20 @@
       },
       "type": "frame"
     },
+    "g4joezVn": {
+      "content": "Review pending",
+      "index": "a1",
+      "parentId": "l5gWyDoB",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-weight": 500,
+        "line-height": 1.35,
+        "white-space": "nowrap"
+      },
+      "type": "text"
+    },
     "g5DMFb1r": {
       "index": "a1",
       "name": "Text",
@@ -47287,6 +47376,19 @@
       },
       "type": "frame"
     },
+    "kb35tU3Y": {
+      "index": "a3",
+      "name": "Review · In review",
+      "parentId": "QnvponvH",
+      "style": {
+        "align-items": "center",
+        "display": "flex",
+        "flex-shrink": 0,
+        "gap": 4,
+        "margin-left": 6
+      },
+      "type": "frame"
+    },
     "kcWOMw62": {
       "index": "a6",
       "name": "Line",
@@ -47777,6 +47879,19 @@
         "width": "100%"
       },
       "type": "instance"
+    },
+    "l5gWyDoB": {
+      "index": "a3",
+      "name": "Review · Review pending",
+      "parentId": "mLpwNTwd",
+      "style": {
+        "align-items": "center",
+        "display": "flex",
+        "flex-shrink": 0,
+        "gap": 4,
+        "margin-left": 6
+      },
+      "type": "frame"
     },
     "l6OrO6FU": {
       "index": "a0",
@@ -51577,6 +51692,20 @@
       },
       "type": "instance"
     },
+    "olOmvGpH": {
+      "content": "In review",
+      "index": "a1",
+      "parentId": "kb35tU3Y",
+      "style": {
+        "color": "{color.accent}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-weight": 500,
+        "line-height": 1.35,
+        "white-space": "nowrap"
+      },
+      "type": "text"
+    },
     "omVv1dLc": {
       "content": "رياض الصالحين",
       "index": "a0",
@@ -53401,6 +53530,18 @@
         "width": "60%"
       },
       "type": "frame"
+    },
+    "qnwcz0D1": {
+      "icon": "circle-check",
+      "index": "a0",
+      "parentId": "VQyY5MEX",
+      "set": "lucide",
+      "style": {
+        "color": "{color.ok}",
+        "height": 12,
+        "width": 12
+      },
+      "type": "icon"
     },
     "qo1gY0Hr": {
       "index": "a3",
@@ -61294,6 +61435,20 @@
         "width": "66%"
       },
       "type": "frame"
+    },
+    "yhy2uxpQ": {
+      "content": "Reviewed",
+      "index": "a1",
+      "parentId": "2ufxQXpQ",
+      "style": {
+        "color": "{color.ok}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-weight": 500,
+        "line-height": 1.35,
+        "white-space": "nowrap"
+      },
+      "type": "text"
     },
     "yi1iu0Ve": {
       "content": "New book",

@@ -493,7 +493,138 @@ export interface FileStatus {
   ocr_cost_usd?: number | null;
   /** What the page's Opus reviews cost; null if never reviewed. */
   review_cost_usd?: number | null;
+  /** Outcome of the page's latest Opus review try; null if never tried. */
+  review_status?: PageReviewStatus | null;
+  /** When an Opus review last got through (applied or no changes); null if never. */
+  reviewed_at?: number | null;
+  /** Word diff of that review; null for older (find-and-replace) reviews. */
+  review_words_added?: number | null;
+  review_words_removed?: number | null;
+  /**
+   * Set by the apps from BookStatusResponse.review_queue (not sent per file,
+   * so a delta refresh still sees queue moves): waiting for the next run, in
+   * a running batch, or not queued.
+   */
+  review_queue?: ReviewQueueState | null;
 }
+
+export type ReviewQueueState = "pending" | "in_review";
+
+/** A page waiting for an Opus review (BookStatusResponse.review_queue). */
+export interface QueuedReview {
+  file_id: string;
+  /** True once a running batch claimed the page; false until the next run. */
+  in_review: boolean;
+}
+
+/** Sets each file's review_queue from the book's full queue list. */
+export const withReviewQueue = (
+  files: FileStatus[],
+  queue: QueuedReview[],
+): FileStatus[] => {
+  const byId = new Map(queue.map((q) => [q.file_id, q.in_review]));
+  return files.map((f) => {
+    const inReview = byId.get(f.file_id);
+    const state: ReviewQueueState | null =
+      inReview === undefined ? null : inReview ? "in_review" : "pending";
+    return f.review_queue === state ? f : { ...f, review_queue: state };
+  });
+};
+
+/** Review runs start every 3 hours on the hour, UTC (apps/api wrangler.jsonc crons). */
+export const REVIEW_RUN_EVERY_HOURS = 3;
+
+/** When the next scheduled review run starts, epoch ms. */
+export const nextReviewRunAt = (now: number): number => {
+  const period = REVIEW_RUN_EVERY_HOURS * 3_600_000;
+  return Math.floor(now / period) * period + period;
+};
+
+export type PageReviewKind =
+  | "in_review"
+  | "pending"
+  | "reviewed"
+  | "skipped"
+  | "failed";
+
+/** What the apps show about a page's Opus review; null = never reviewed or queued. */
+export interface PageReviewState {
+  kind: PageReviewKind;
+  /** Short badge text, e.g. "Reviewed". */
+  label: string;
+  /** Longer line for the reader, e.g. "Reviewed 2 h ago · +3 −1 words". */
+  detail: string;
+}
+
+const SKIPPED: ReadonlySet<string> = new Set([
+  "skipped_hand_edited",
+  "page_gone",
+]);
+
+const ago = (ms: number): string => {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} d ago`;
+};
+
+const wordsChanged = (file: FileStatus): string =>
+  file.review_words_added == null || file.review_words_removed == null
+    ? ""
+    : file.review_words_added === 0 && file.review_words_removed === 0
+      ? " · no changes"
+      : ` · +${file.review_words_added} −${file.review_words_removed} words`;
+
+export const pageReviewState = (
+  file: FileStatus,
+  now: number,
+): PageReviewState | null => {
+  if (file.review_queue === "in_review") {
+    return {
+      kind: "in_review",
+      label: "In review",
+      detail: "Opus is reviewing this page",
+    };
+  }
+  if (file.review_queue === "pending") {
+    const at = new Date(nextReviewRunAt(now)).toLocaleTimeString(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    return {
+      kind: "pending",
+      label: "Review pending",
+      detail: `Review pending · next run ${at}`,
+    };
+  }
+  const lastFailed =
+    file.review_status != null &&
+    file.review_status !== "applied" &&
+    file.review_status !== "no_changes";
+  if (file.reviewed_at != null) {
+    return {
+      kind: "reviewed",
+      label: "Reviewed",
+      detail: `Reviewed ${ago(now - file.reviewed_at)}${wordsChanged(file)}${
+        lastFailed ? " · a later try failed" : ""
+      }`,
+    };
+  }
+  if (file.review_status == null) return null;
+  if (SKIPPED.has(file.review_status)) {
+    return {
+      kind: "skipped",
+      label: "Not reviewed",
+      detail:
+        file.review_status === "skipped_hand_edited"
+          ? "Not reviewed: the page was edited by hand"
+          : "Not reviewed",
+    };
+  }
+  return { kind: "failed", label: "Review failed", detail: "Review failed" };
+};
 
 /** One file in a bulk export: metadata + transcribed text (null if none yet). */
 export interface ExportFile {
@@ -581,6 +712,8 @@ export interface BookStatusResponse {
   files: FileStatus[];
   /** All of the book's files, even when `since` filtered `files`. */
   files_total: number;
+  /** Every page of the book waiting for an Opus review, even when `since` filtered `files`. */
+  review_queue: QueuedReview[];
 }
 
 /** A file in the cross-book recent list: its status plus the book it's in. */

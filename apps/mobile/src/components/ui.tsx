@@ -7,7 +7,7 @@ import {
   BottomSheetTextInput,
   BottomSheetView,
 } from "@gorhom/bottom-sheet";
-import type { FileState } from "@qiraa/shared";
+import type { FileState, PageReviewKind, PageReviewState } from "@qiraa/shared";
 import {
   type ComponentProps,
   createContext,
@@ -43,6 +43,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 import { DURATION, EASE_OUT } from "@/lib/motion";
 import {
+  type Palette,
   statusLabel,
   statusTone,
   type Tone,
@@ -267,6 +268,47 @@ export const StatusLine = ({
       {trailing ? (
         <Text className="font-body text-xs text-ink-3">{trailing}</Text>
       ) : null}
+    </View>
+  );
+};
+
+const REVIEW_ICON: Record<PageReviewKind, IconName> = {
+  in_review: "refresh-cw",
+  pending: "clock",
+  reviewed: "check-circle",
+  skipped: "minus-circle",
+  failed: "alert-circle",
+};
+
+const reviewColor = (c: Palette, kind: PageReviewKind): string =>
+  kind === "reviewed"
+    ? c.ok
+    : kind === "in_review"
+      ? c.accent
+      : kind === "failed"
+        ? c.danger
+        : c.ink3;
+
+/** A page's Opus review state: a short badge, or the longer detail line. */
+export const ReviewBadge = ({
+  review,
+  detail = false,
+}: {
+  review: PageReviewState;
+  detail?: boolean;
+}) => {
+  const c = useColors();
+  const color = reviewColor(c, review.kind);
+  return (
+    <View className="flex-row items-center gap-1">
+      <Feather name={REVIEW_ICON[review.kind]} size={12} color={color} />
+      <Text
+        className="font-body-medium text-xs"
+        style={{ color }}
+        numberOfLines={1}
+      >
+        {detail ? review.detail : review.label}
+      </Text>
     </View>
   );
 };

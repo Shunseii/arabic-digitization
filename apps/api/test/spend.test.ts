@@ -270,6 +270,113 @@ describe("review spend", () => {
     expect(spendRows(world)).toEqual([]);
     expect(reviewCostOfPage(world)).toBeNull();
   });
+
+  const reviewStateOfPage = (world: TestWorld) =>
+    world.sqlite
+      .prepare(
+        "SELECT review_status, reviewed_at, review_words_added, review_words_removed, updated_at FROM files WHERE file_id = ?",
+      )
+      .get(FILE_ID) as {
+      review_status: string | null;
+      reviewed_at: number | null;
+      review_words_added: number | null;
+      review_words_removed: number | null;
+      updated_at: number;
+    };
+
+  function seedReviewedPage(world: TestWorld) {
+    const textKey = `books/${BOOK_ID}/text/${FILE_ID}.md`;
+    seedPage({ world, state: "done", textKey });
+    world.bucket.putMarkdown({ key: textKey, text: PAGE });
+  }
+
+  it("records the outcome, time and word counts of a review that got through", async () => {
+    const world = makeWorld();
+    seedReviewedPage(world);
+    const message = await reviewMessage({
+      world,
+      batchId: "msgbatch_1",
+      result: succeeded(PAGE.replace("الماء طهور", "الماءُ طَهورٌ")),
+    });
+    expect(await run(world, applyReview(message))).toBe("applied");
+    const state = reviewStateOfPage(world);
+    expect(state).toMatchObject({
+      review_status: "applied",
+      review_words_added: 2,
+      review_words_removed: 2,
+    });
+    expect(state.reviewed_at).toBe(state.updated_at);
+  });
+
+  it("keeps the last good review when a later try ends without one", async () => {
+    const world = makeWorld();
+    seedReviewedPage(world);
+    const good = await reviewMessage({
+      world,
+      batchId: "msgbatch_1",
+      result: succeeded(PAGE),
+    });
+    expect(await run(world, applyReview(good))).toBe("no_changes");
+    const reviewedAt = reviewStateOfPage(world).reviewed_at;
+    expect(reviewedAt).not.toBeNull();
+
+    const expired = await reviewMessage({
+      world,
+      batchId: "msgbatch_2",
+      result: { type: "expired" },
+    });
+    await run(world, applyReview(expired));
+    expect(reviewStateOfPage(world)).toMatchObject({
+      review_status: "expired",
+      reviewed_at: reviewedAt,
+      review_words_added: 0,
+      review_words_removed: 0,
+    });
+  });
+});
+
+describe("backfill page review state (0017)", () => {
+  it("copies each page's latest outcome and last good review onto files", () => {
+    const dir = join(import.meta.dirname, "../migrations");
+    const sqlite = new DatabaseSync(":memory:");
+    for (const file of readdirSync(dir)
+      .sort()
+      .filter((f) => f < "0017")) {
+      sqlite.exec(readFileSync(join(dir, file), "utf8"));
+    }
+    sqlite.exec(`
+      INSERT INTO books (id, title, created_at) VALUES ('b', 'B', 1);
+      INSERT INTO files (file_id, book_id, r2_key, state, created_at, updated_at)
+        VALUES ('a', 'b', 'k', 'done', 1, 5), ('never', 'b', 'k', 'done', 1, 5);
+      INSERT INTO page_reviews (file_id, batch_id, book_id, created_at, model, effort, status, edits)
+        VALUES ('a', 'm1', 'b', 10, 'claude-opus-5-5', 'low', 'applied', '{"words_added":3,"words_removed":1}'),
+               ('a', 'm2', 'b', 20, 'claude-opus-5-5', 'low', 'failed', NULL);
+    `);
+    sqlite.exec(readFileSync(join(dir, "0017_page_review_state.sql"), "utf8"));
+    const rows = sqlite
+      .prepare(
+        "SELECT file_id, review_status, reviewed_at, review_words_added, review_words_removed, updated_at > 5 AS touched FROM files ORDER BY file_id",
+      )
+      .all();
+    expect(rows).toEqual([
+      {
+        file_id: "a",
+        review_status: "failed",
+        reviewed_at: 10,
+        review_words_added: 3,
+        review_words_removed: 1,
+        touched: 1,
+      },
+      {
+        file_id: "never",
+        review_status: null,
+        reviewed_at: null,
+        review_words_added: null,
+        review_words_removed: null,
+        touched: 0,
+      },
+    ]);
+  });
 });
 
 describe("backfill", () => {

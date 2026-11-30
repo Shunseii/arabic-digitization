@@ -3,6 +3,7 @@ import {
   DEFAULT_REVIEW_COST_PER_PAGE_USD,
   type FileState,
   type FileStatus,
+  pageReviewState,
   type WorkWithCounts,
 } from "@qiraa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -47,18 +48,21 @@ import {
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { ago, count, plural, usd } from "@/lib/format";
+import { REVIEW_TONE } from "@/lib/review-state";
 import { forgetFile, loadStatus, recentKey, statusKey } from "@/lib/status";
 import { statusLabel, statusTone } from "@/theme";
 
 const READABLE: FileState[] = ["done", "approved", "needs_review"];
 
-type Filter = "all" | "done" | "failed" | "queue";
+type OcrFilter = "done" | "failed" | "queue";
+type ReviewFilter = "in_review" | "pending" | "reviewed";
+type Filter = "all" | OcrFilter | ReviewFilter;
 
-const filterOf = (state: FileState): Exclude<Filter, "all"> =>
+const filterOf = (state: FileState): OcrFilter =>
   READABLE.includes(state) ? "done" : state === "failed" ? "failed" : "queue";
 
 const FILTERS: {
-  value: Exclude<Filter, "all">;
+  value: OcrFilter;
   label: string;
   dot: string;
   bar: string;
@@ -67,6 +71,16 @@ const FILTERS: {
   { value: "failed", label: "failed", dot: "bg-danger", bar: "bg-danger" },
   { value: "queue", label: "in queue", dot: "bg-accent", bar: "bg-accent" },
 ];
+
+// Opus review chips, beside the OCR ones (a page is in one of each).
+const REVIEW_FILTERS: { value: ReviewFilter; label: string; dot: string }[] = [
+  { value: "in_review", label: "in review", dot: "bg-accent" },
+  { value: "pending", label: "review pending", dot: "bg-ink-3" },
+  { value: "reviewed", label: "reviewed", dot: "bg-ok" },
+];
+
+const isReviewFilter = (f: Filter): f is ReviewFilter =>
+  REVIEW_FILTERS.some((r) => r.value === f);
 
 const pageLabel = (f: FileStatus) =>
   f.page_number != null ? count(f.page_number) : "—";
@@ -167,48 +181,60 @@ const PageRow = ({
   onOpen: (() => void) | null;
   menu: ReactNode;
   rowRef?: (el: HTMLDivElement | null) => void;
-}) => (
-  <div
-    ref={rowRef}
-    className={cx(
-      "relative flex items-center border-b border-line py-3 last:border-b-0",
-      selected ? "bg-accent-soft" : "hover:bg-surface-2",
-      removing && "opacity-40",
-    )}
-  >
-    {flash !== null && <span key={flash} className="row-flash" />}
-    <button
-      type="button"
-      disabled={!onOpen}
-      onClick={() => onOpen?.()}
-      className="flex min-w-0 flex-1 items-center text-left disabled:cursor-default"
-    >
-      <LeadCell className={COL.page}>{pageLabel(file)}</LeadCell>
-      <span className="flex min-w-0 flex-1 px-3">
-        <RowText file={file} />
-      </span>
-      <span className={cx(COL.status, "flex shrink-0 items-center gap-2 px-3")}>
-        <StatusPill tone={statusTone[file.state]}>
-          {statusLabel[file.state]}
-        </StatusPill>
-      </span>
-      <CostCell file={file} />
-      <span
-        className={cx(
-          COL.updated,
-          "shrink-0 px-3 text-right text-small tabular-nums text-ink",
-        )}
-      >
-        {ago(file.updated_at)}
-      </span>
-    </button>
+}) => {
+  const review = pageReviewState(file, Date.now());
+  return (
     <div
-      className={cx(COL.trailing, "relative flex shrink-0 justify-end px-3")}
+      ref={rowRef}
+      className={cx(
+        "relative flex items-center border-b border-line py-3 last:border-b-0",
+        selected ? "bg-accent-soft" : "hover:bg-surface-2",
+        removing && "opacity-40",
+      )}
     >
-      {menu}
+      {flash !== null && <span key={flash} className="row-flash" />}
+      <button
+        type="button"
+        disabled={!onOpen}
+        onClick={() => onOpen?.()}
+        className="flex min-w-0 flex-1 items-center text-left disabled:cursor-default"
+      >
+        <LeadCell className={COL.page}>{pageLabel(file)}</LeadCell>
+        <span className="flex min-w-0 flex-1 px-3">
+          <RowText file={file} />
+        </span>
+        <span
+          className={cx(COL.status, "flex shrink-0 items-center gap-2 px-3")}
+        >
+          <StatusPill tone={statusTone[file.state]}>
+            {statusLabel[file.state]}
+          </StatusPill>
+          {review && (
+            <span title={review.detail}>
+              <StatusPill tone={REVIEW_TONE[review.kind]}>
+                {review.label}
+              </StatusPill>
+            </span>
+          )}
+        </span>
+        <CostCell file={file} />
+        <span
+          className={cx(
+            COL.updated,
+            "shrink-0 px-3 text-right text-small tabular-nums text-ink",
+          )}
+        >
+          {ago(file.updated_at)}
+        </span>
+      </button>
+      <div
+        className={cx(COL.trailing, "relative flex shrink-0 justify-end px-3")}
+      >
+        {menu}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 export const BookScreen = () => {
   const navigate = useNavigate();
@@ -361,10 +387,26 @@ export const BookScreen = () => {
     for (const f of files) c[filterOf(f.state)]++;
     return c;
   }, [files]);
+  const reviewCounts = useMemo(() => {
+    const now = Date.now();
+    const c: Record<ReviewFilter, number> = {
+      in_review: 0,
+      pending: 0,
+      reviewed: 0,
+    };
+    for (const f of files) {
+      const kind = pageReviewState(f, now)?.kind;
+      if (kind === "in_review" || kind === "pending" || kind === "reviewed")
+        c[kind]++;
+    }
+    return c;
+  }, [files]);
   const shown =
     filter === "all"
       ? files
-      : files.filter((f) => filterOf(f.state) === filter);
+      : isReviewFilter(filter)
+        ? files.filter((f) => pageReviewState(f, Date.now())?.kind === filter)
+        : files.filter((f) => filterOf(f.state) === filter);
 
   const book = bookQuery.data;
   // The author lives on the work; read it from the Library's cache rather
@@ -556,6 +598,20 @@ export const BookScreen = () => {
                 {count(counts[f.value])} {f.label}
               </FilterChip>
             ))}
+            {REVIEW_FILTERS.filter((f) => reviewCounts[f.value] > 0).map(
+              (f) => (
+                <FilterChip
+                  key={f.value}
+                  active={filter === f.value}
+                  onClick={() =>
+                    setFilter(filter === f.value ? "all" : f.value)
+                  }
+                  dot={f.dot}
+                >
+                  {count(reviewCounts[f.value])} {f.label}
+                </FilterChip>
+              ),
+            )}
             <div className="ml-auto">
               {goTo === null ? (
                 <button
