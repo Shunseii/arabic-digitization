@@ -7,7 +7,7 @@
 
 import { isRecord } from "../effect/services";
 import { REVIEW_MODEL } from "../lib/cost";
-import { SYSTEM_PROMPT } from "../ocr";
+import { BOOK_NOTES_HEADING, SYSTEM_PROMPT } from "../ocr";
 import type { ReviewEffort } from "./message";
 
 // The answer is the whole page (a dense page with footnotes is a few thousand
@@ -54,7 +54,7 @@ export function reviewRequestParams({
   if (bookInstructions) {
     system.push({
       type: "text",
-      text: `## Book-specific notes\nThe standard for this particular book adds these notes:\n${bookInstructions}`,
+      text: `${BOOK_NOTES_HEADING}\nThe standard for this particular book adds these notes:\n${bookInstructions}`,
       cache_control: CACHE_1H,
     });
   }

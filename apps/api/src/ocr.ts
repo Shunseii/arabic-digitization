@@ -127,10 +127,10 @@ interface EngineSuccess extends EngineOutput {
   model: string;
 }
 
-// Global rules plus any book-specific notes, layered as a labeled supplement so
-// the model treats them as additions rather than contradictions to the base.
 export const BOOK_NOTES_HEADING = "## Book-specific notes";
 
+// Global rules plus any book-specific notes, layered as a labeled supplement so
+// the model treats them as additions rather than contradictions to the base.
 function buildSystemPrompt(bookInstructions: string | null): string {
   if (!bookInstructions) return SYSTEM_PROMPT;
   return `${SYSTEM_PROMPT}
