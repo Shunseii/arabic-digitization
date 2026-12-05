@@ -310,6 +310,11 @@ GET /api/books/:bookId/files/:fileId/reviews
 
 ## Activity and usage (read-only)
 
+GET /api/ocr/prompt
+  The global OCR rules every page is transcribed with. A book's ocr_instructions are
+  appended after them under book_notes_heading, as additions to these rules.
+  200 -> { success, system_prompt, book_notes_heading }
+
 GET /api/jobs
   Running work, for an activity screen. Reads D1 only (never Anthropic), so
   refresh it on demand; don't poll.

@@ -129,11 +129,13 @@ interface EngineSuccess extends EngineOutput {
 
 // Global rules plus any book-specific notes, layered as a labeled supplement so
 // the model treats them as additions rather than contradictions to the base.
+export const BOOK_NOTES_HEADING = "## Book-specific notes";
+
 function buildSystemPrompt(bookInstructions: string | null): string {
   if (!bookInstructions) return SYSTEM_PROMPT;
   return `${SYSTEM_PROMPT}
 
-## Book-specific notes
+${BOOK_NOTES_HEADING}
 The following notes apply to this particular book. Follow them in addition to the rules above:
 ${bookInstructions}`;
 }

@@ -9,6 +9,7 @@ import { LLMS_TXT } from "../../src/docs";
 import { costUsd } from "../../src/lib/cost";
 import { hashQuery } from "../../src/lib/highlight";
 import { signScanUrl } from "../../src/lib/scanUrl";
+import { SYSTEM_PROMPT } from "../../src/ocr";
 import {
   type Harness,
   MASTER_KEY,
@@ -224,6 +225,7 @@ describe("public routes", () => {
         "GET /api/reviews",
         "GET /api/reviews/summary",
         "GET /api/spend",
+        "GET /api/ocr/prompt",
         "POST /api/admin/ocr-runs/recompute-metrics",
       ].sort(),
     );
@@ -1780,6 +1782,26 @@ describe("works and tags", () => {
   });
 });
 
+describe("ocr prompt", () => {
+  it("returns the global OCR rules and the heading book notes go under", async () => {
+    const res = await h.api("/api/ocr/prompt");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      success: boolean;
+      system_prompt: string;
+      book_notes_heading: string;
+    };
+    expect(body).toEqual({
+      success: true,
+      system_prompt: SYSTEM_PROMPT,
+      book_notes_heading: "## Book-specific notes",
+    });
+    expect(body.system_prompt).toContain(
+      "Preserve paragraph and line structure",
+    );
+  });
+});
+
 describe("files", () => {
   beforeAll(async () => {
     await seedBook({ h, id: "files-1" });
@@ -2852,7 +2874,7 @@ describe("every API operation", () => {
         path: path.replace(/\{[^}]+\}/g, "x"),
       })),
     );
-    expect(operations.length).toBe(35);
+    expect(operations.length).toBe(36);
     for (const { method, path } of operations) {
       for (const headers of [{}, { Authorization: "Bearer wrong" }] as Record<
         string,

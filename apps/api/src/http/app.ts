@@ -46,6 +46,7 @@ import { FileTextHistory, fileTextHistory } from "../endpoints/fileTextHistory";
 import { FileUpdate, fileUpdate } from "../endpoints/fileUpdate";
 import { FileUpload, fileUpload } from "../endpoints/fileUpload";
 import { Jobs, jobs } from "../endpoints/jobs";
+import { OcrPrompt, ocrPrompt } from "../endpoints/ocrPrompt";
 import {
   OcrRunsRecomputeMetrics,
   ocrRunsRecomputeMetrics,
@@ -120,7 +121,13 @@ export const Api = HttpApi.make("api")
   .add(HttpApiGroup.make("Search").add(SearchReindex))
   // Running work and the Opus review's usage (read-only views over D1).
   .add(
-    HttpApiGroup.make("Activity").add(Jobs, ReviewSummary, ReviewList, Spend),
+    HttpApiGroup.make("Activity").add(
+      Jobs,
+      ReviewSummary,
+      ReviewList,
+      Spend,
+      OcrPrompt,
+    ),
   )
   // Admin: recompute the OCR run metrics cache (lib/metrics.ts) in pages.
   .add(HttpApiGroup.make("Admin").add(OcrRunsRecomputeMetrics))
@@ -182,7 +189,8 @@ const ActivityLive = HttpApiBuilder.group(Api, "Activity", (handlers) =>
     .handle("jobs", jobs)
     .handle("reviewSummary", reviewSummary)
     .handle("reviewList", reviewList)
-    .handle("spend", spend),
+    .handle("spend", spend)
+    .handle("ocrPrompt", ocrPrompt),
 );
 
 const AdminLive = HttpApiBuilder.group(Api, "Admin", (handlers) =>
