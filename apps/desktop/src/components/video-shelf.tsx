@@ -2,6 +2,7 @@ import { VIDEO_STATUS_LABEL, type Video } from "@qiraa/shared";
 import {
   ChevronRight,
   CloudOff,
+  MonitorPlay,
   Plus,
   RefreshCw,
   Video as VideoIcon,
@@ -18,10 +19,13 @@ const VideoRow = ({ video }: { video: Video }) => (
     to={`/video/${video.id}`}
     className="flex items-center gap-4 border-b border-line px-4 py-3 last:border-b-0 hover:bg-surface-2"
   >
+    <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
+      <MonitorPlay size={20} />
+    </span>
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <span
         dir="auto"
-        className="truncate font-ar text-body font-bold leading-normal text-ink"
+        className="truncate text-left font-ar text-body font-bold leading-normal text-ink"
       >
         {video.title}
       </span>

@@ -82,7 +82,7 @@ const SegmentRow = ({
           </span>
         )}
         {segment.text_edited_at !== null && (
-          <span className="text-xs text-ink-3">Edited</span>
+          <span className="text-xs text-ink-3">Edited by hand</span>
         )}
       </div>
       <p

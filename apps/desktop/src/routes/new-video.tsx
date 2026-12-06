@@ -6,7 +6,6 @@ import { useNavigate } from "react-router-dom";
 import {
   Button,
   Chip,
-  ErrorBanner,
   FieldLabel,
   IconButton,
   PageHeader,
@@ -72,9 +71,17 @@ export const NewVideoScreen = () => {
           <TextField
             label="YouTube link"
             value={url}
-            onChange={(e) => setUrl(e.target.value)}
+            onChange={(e) => {
+              setUrl(e.target.value);
+              if (mutation.isError) mutation.reset();
+            }}
             placeholder="https://youtu.be/…"
-            helper="A lecture up to 4 hours long. Transcription costs $0.20 per hour of audio; adding a link already in the library opens it instead."
+            error={mutation.isError}
+            helper={
+              mutation.isError
+                ? videoErrorMessage(mutation.error)
+                : "A lecture up to 4 hours long. Transcription costs $0.20 per hour of audio; adding a link already in the library opens it instead."
+            }
             autoFocus
           />
 
@@ -101,12 +108,6 @@ export const NewVideoScreen = () => {
             </div>
             <span className="text-small text-ink-3">{VIDEO_WORK_HINT}</span>
           </div>
-
-          {mutation.isError && (
-            <ErrorBanner title="Couldn't add the video">
-              {videoErrorMessage(mutation.error)}
-            </ErrorBanner>
-          )}
 
           <Button
             type="submit"
