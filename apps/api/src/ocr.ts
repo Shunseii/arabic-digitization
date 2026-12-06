@@ -109,14 +109,16 @@ interface FileRow {
 }
 
 interface PageInput {
-  mimeType: string;
-  // Inkling only: Ollama takes the image inline. Encoded on first use, so a
-  // Claude-only run never pays for it.
-  base64: () => string;
+  // Inkling only: Ollama takes the image inline. Read when Inkling runs, so a
+  // Claude-first run downloads the scan only if it falls back to Inkling.
+  base64: Effect.Effect<string, ObjectMissing | StorageError>;
   // Claude fetches the scan itself from this signed link.
   imageUrl: string;
   systemPrompt: string;
 }
+
+// A provider call's failure, or the scan read Inkling needs before calling.
+type ScanCallError = ProviderError | ObjectMissing | StorageError;
 
 interface EngineOutput {
   text: string;
@@ -167,9 +169,13 @@ function promptVersions(bookInstructions: string | null): Effect.Effect<{
 
 // Ollama Cloud chat call. Inkling ignores `think: false`; "low" is the
 // cheapest setting that stays stable.
-function runInkling(
-  page: PageInput,
-): Effect.Effect<EngineOutput, ProviderError, Ollama> {
+function runInkling({
+  page,
+  image,
+}: {
+  page: PageInput;
+  image: string;
+}): Effect.Effect<EngineOutput, ProviderError, Ollama> {
   return Effect.gen(function* () {
     const ollama = yield* Ollama;
     const raw = yield* ollama.chat({
@@ -181,7 +187,7 @@ function runInkling(
         options: { num_predict: INKLING_MAX_TOKENS },
         messages: [
           { role: "system", content: page.systemPrompt },
-          { role: "user", content: USER_PROMPT, images: [page.base64()] },
+          { role: "user", content: USER_PROMPT, images: [image] },
         ],
       },
     });
@@ -265,12 +271,14 @@ function runCall({
   calls: CallRecord[];
 }): Effect.Effect<
   EngineSuccess,
-  ProviderError,
+  ScanCallError,
   Ollama | AnthropicGateway | WallClock
 > {
   return Effect.gen(function* () {
     const clock = yield* WallClock;
     const model = MODEL_OF[engine];
+    // Read before the clock starts: it isn't part of the provider call.
+    const image = engine === "inkling" ? yield* page.base64 : null;
     const startedAt = clock.now();
     const record = ({
       usage,
@@ -298,7 +306,7 @@ function runCall({
       EngineOutput,
       ProviderError,
       Ollama | AnthropicGateway
-    > = engine === "inkling" ? runInkling(page) : runClaude(page);
+    > = image === null ? runClaude(page) : runInkling({ page, image });
     const output = yield* call.pipe(
       Effect.tapError((error) =>
         Effect.sync(() =>
@@ -320,7 +328,7 @@ function fallbackTrigger({
   error,
 }: {
   primary: OcrEngine;
-  error: ProviderError;
+  error: ScanCallError;
 }): TransientError | InklingCutOff | null {
   if (primary === "inkling" && error._tag === "InklingCutOff") return error;
   return isTransient(error) ? error : null;
@@ -336,7 +344,7 @@ export function runWithFallback({
   calls: CallRecord[];
 }): Effect.Effect<
   EngineSuccess,
-  ProviderError,
+  ScanCallError,
   Ollama | AnthropicGateway | WallClock
 > {
   const secondary: OcrEngine = primary === "inkling" ? "claude" : "inkling";
@@ -366,14 +374,6 @@ function toBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString(
     "base64",
   );
-}
-
-function lazy<T>(compute: () => T): () => T {
-  let value: { v: T } | null = null;
-  return () => {
-    value ??= { v: compute() };
-    return value.v;
-  };
 }
 
 // Long enough for a slow provider call plus retries inside one run.
@@ -439,12 +439,29 @@ export function transcribe(
     const calls: CallRecord[] = [];
 
     const attempt: Attempt = yield* Effect.gen(function* () {
-      const scan = yield* bucket.getBytes(row.r2_key);
+      // Claude fetches the scan itself through the signed link, so a
+      // Claude-first run checks the object without reading its bytes.
+      const stored =
+        primary === "inkling" ? yield* bucket.getBytes(row.r2_key) : null;
+      const scan =
+        primary === "inkling" ? stored : yield* bucket.head(row.r2_key);
       if (!scan) return yield* new ObjectMissing({ key: row.r2_key });
       const mimeType = scan.contentType ?? "image/jpeg";
       if (!mimeType.startsWith("image/")) {
         return yield* new NotAnImage({ contentType: mimeType });
       }
+      const bytes: Effect.Effect<Uint8Array, ObjectMissing | StorageError> =
+        stored
+          ? Effect.succeed(stored.bytes)
+          : bucket
+              .getBytes(row.r2_key)
+              .pipe(
+                Effect.flatMap((stored) =>
+                  stored
+                    ? Effect.succeed(stored.bytes)
+                    : Effect.fail(new ObjectMissing({ key: row.r2_key })),
+                ),
+              );
       const scanLinks = yield* ScanLinks;
       const imageUrl = yield* scanLinks.urlFor({
         fileId: job.fileId,
@@ -454,8 +471,7 @@ export function transcribe(
         primary,
         calls,
         page: {
-          mimeType,
-          base64: lazy(() => toBase64(scan.bytes)),
+          base64: Effect.map(bytes, toBase64),
           imageUrl,
           systemPrompt: buildSystemPrompt(bookInstructions),
         },

@@ -36,6 +36,9 @@ export const fileImage: EndpointHandler<typeof FileImage> = ({ params }) =>
 
     return HttpServerResponse.raw(obj.body, {
       contentType: obj.httpMetadata?.contentType ?? "application/octet-stream",
-      headers: { "cache-control": "private, max-age=3600" },
+      // A scan is written once, under a key named by its fresh file id, and
+      // never rewritten (a re-upload is a new file), so this URL's bytes
+      // never change.
+      headers: { "cache-control": "private, max-age=31536000, immutable" },
     });
   });

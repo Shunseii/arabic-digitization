@@ -104,6 +104,10 @@ export interface BucketShape {
   readonly getBytes: (
     key: string,
   ) => Effect.Effect<StoredBytes | null, StorageError>;
+  // An object's content type without its bytes (null if the object is missing).
+  readonly head: (
+    key: string,
+  ) => Effect.Effect<{ contentType: string | null } | null, StorageError>;
   readonly getText: (key: string) => Effect.Effect<string | null, StorageError>;
   // Markdown text; every text object the Worker writes is Markdown.
   readonly putText: (object: {
@@ -149,6 +153,13 @@ export function makeR2Bucket(bucket: R2Bucket): BucketShape {
           bytes: new Uint8Array(await obj.arrayBuffer()),
           contentType: obj.httpMetadata?.contentType ?? null,
         };
+      }),
+    head: (key) =>
+      storage("R2 head", async () => {
+        const obj = await bucket.head(key);
+        return obj
+          ? { contentType: obj.httpMetadata?.contentType ?? null }
+          : null;
       }),
     getText: (key) =>
       storage("R2 get", async () => {

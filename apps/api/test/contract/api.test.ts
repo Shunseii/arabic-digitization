@@ -2607,7 +2607,9 @@ describe("images and signed scan links", () => {
     expect(counts).toMatchObject({ d1Queries: 1, r2Reads: 1 });
     const again = await h.api("/api/books/img-1/files/img-png/image");
     expect(again.headers.get("content-type")).toBe("image/png");
-    expect(again.headers.get("cache-control")).toBe("private, max-age=3600");
+    expect(again.headers.get("cache-control")).toBe(
+      "private, max-age=31536000, immutable",
+    );
     expect(new Uint8Array(await again.arrayBuffer())).toEqual(PNG);
   });
 

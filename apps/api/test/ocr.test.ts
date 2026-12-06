@@ -26,6 +26,7 @@ import {
   makeWorld,
   ocrRuns,
   type ProviderReply,
+  SCAN_KEY,
   SCAN_URL_BASE,
   seedPage,
   type TestWorld,
@@ -327,6 +328,53 @@ describe("transcribe", () => {
       final_model: CLAUDE_MODEL,
       fell_back: 0,
     });
+  });
+
+  it("doesn't download the scan when Claude, first, fetches it itself", async () => {
+    const world = makeWorld({ claude: [claudeReply({ text: PAGE })] });
+    seedPage({ world, engine: "claude" });
+
+    const outcome = await run(world);
+
+    expect(outcome.status).toBe("done");
+    expect(world.bucket.byteReads).toEqual([]);
+  });
+
+  it("downloads the scan for Inkling when Claude, first, falls back", async () => {
+    const world = makeWorld({
+      claude: [
+        fail(
+          new ServerError({
+            provider: "claude",
+            status: 529,
+            detail: "overloaded",
+            retryAfterSeconds: null,
+          }),
+        ),
+      ],
+      inkling: [inklingReply({ text: PAGE })],
+    });
+    seedPage({ world, engine: "claude" });
+
+    const outcome = await run(world);
+
+    expect(outcome.status).toBe("done");
+    expect(world.bucket.byteReads).toEqual([SCAN_KEY]);
+    const body = world.inkling.requests[0]?.body as {
+      messages: { images?: string[] }[];
+    };
+    expect(body.messages[1]?.images).toEqual(["AQID"]);
+  });
+
+  it("fails a Claude-first page whose scan is missing, without calling Claude", async () => {
+    const world = makeWorld({ claude: [claudeReply({ text: PAGE })] });
+    seedPage({ world, engine: "claude" });
+    world.bucket.objects.delete(SCAN_KEY);
+
+    const outcome = await run(world);
+
+    expect(outcome.error?._tag).toBe("ObjectMissing");
+    expect(world.claude.requests).toHaveLength(0);
   });
 
   it("counts failed calls in the cost total and as wasted", async () => {

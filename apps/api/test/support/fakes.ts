@@ -111,6 +111,8 @@ export function sqliteDatabase(
 
 export class FakeBucket {
   readonly objects = new Map<string, StoredBytes>();
+  // Every key whose bytes were read with getBytes.
+  readonly byteReads: string[] = [];
   // Runs right after a versioned read, to change the object between a read
   // and a conditional write.
   afterVersionedRead: ((key: string) => void) | null = null;
@@ -148,7 +150,16 @@ export class FakeBucket {
   }
 
   readonly service: BucketShape = {
-    getBytes: (key) => Effect.sync(() => this.objects.get(key) ?? null),
+    getBytes: (key) =>
+      Effect.sync(() => {
+        this.byteReads.push(key);
+        return this.objects.get(key) ?? null;
+      }),
+    head: (key) =>
+      Effect.sync(() => {
+        const obj = this.objects.get(key);
+        return obj ? { contentType: obj.contentType } : null;
+      }),
     getText: (key) => Effect.sync(() => this.text(key) ?? null),
     putText: (object) => Effect.sync(() => this.putMarkdown(object)),
     getRange: ({ key, offset, length }) =>
