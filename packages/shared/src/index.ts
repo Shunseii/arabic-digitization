@@ -1106,6 +1106,10 @@ export const youtubeAt = ({
 }): string =>
   `https://youtu.be/${youtubeId}?t=${Math.max(0, Math.floor(ms / 1000))}`;
 
+/** The work picker's hint on Add video. */
+export const VIDEO_WORK_HINT =
+  "Link this lecture to a work (optional): its segments then show under that work in search.";
+
 export const VIDEO_STATUS_LABEL: Record<VideoStatus, string> = {
   transcribing: "Transcribing",
   processing: "Processing",

@@ -17,10 +17,13 @@ export const videoMeta = (video: Video): string => {
 };
 
 /**
- * The API's own sentence for a refused link (422: not YouTube, a live stream,
- * too long), which says more than the status code.
+ * The API's own sentence for a refused link (404: no public video, private or
+ * removed; 422: not YouTube, a live stream, too long), which says more than
+ * the status code.
  */
 export const videoErrorMessage = (error: unknown): string => {
+  if (error instanceof TypeError)
+    return "Couldn't reach the API. Check your connection, then try again.";
   if (!(error instanceof ApiError)) return String(error);
   try {
     const body = JSON.parse(error.message) as { error?: unknown };

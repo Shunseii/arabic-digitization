@@ -1,3 +1,4 @@
+import { VIDEO_WORK_HINT } from "@qiraa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
@@ -78,7 +79,7 @@ export const NewVideoScreen = () => {
           />
 
           <div className="flex flex-col gap-2">
-            <FieldLabel>Work · optional</FieldLabel>
+            <FieldLabel>Work</FieldLabel>
             <div className="flex flex-wrap items-center gap-2">
               <Chip selected={workId === null} onClick={() => setWorkId(null)}>
                 None
@@ -98,10 +99,7 @@ export const NewVideoScreen = () => {
                 <Chip onClick={() => setAllWorks(true)}>More…</Chip>
               )}
             </div>
-            <span className="text-small text-ink-3">
-              A lecture on a book you study: its segments are found under that
-              work in search.
-            </span>
+            <span className="text-small text-ink-3">{VIDEO_WORK_HINT}</span>
           </div>
 
           {mutation.isError && (

@@ -102,6 +102,7 @@ export const WorkPicker = ({
   onChange,
   allowNone = false,
   allowNew = true,
+  hint = "Copies of the same text share a work, so they group together.",
 }: {
   works: WorkWithCounts[];
   value: WorkChoice;
@@ -109,6 +110,7 @@ export const WorkPicker = ({
   allowNone?: boolean;
   /** Offer "New work", created from the book's title. */
   allowNew?: boolean;
+  hint?: string;
 }) => {
   const c = useColors();
   const [open, setOpen] = useState(false);
@@ -130,7 +132,7 @@ export const WorkPicker = ({
     <View className="gap-1">
       <FieldLabel>Work</FieldLabel>
       <T variant="caption" className="font-body text-ink-3">
-        Copies of the same text share a work, so they group together.
+        {hint}
       </T>
       <Pressable
         onPress={() => setOpen(true)}

@@ -1,13 +1,8 @@
+import { VIDEO_WORK_HINT } from "@qiraa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import {
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  View,
-} from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActionBar, Button, Header, T, TextField } from "@/components/ui";
 import { type WorkChoice, WorkPicker } from "@/components/work-fields";
@@ -41,8 +36,6 @@ export default function NewVideoScreen() {
       const id = "video" in result ? result.video.id : result.existingId;
       router.replace(`/video/${id}`);
     },
-    onError: (err) =>
-      Alert.alert("Couldn't add the video", videoErrorMessage(err)),
   });
 
   return (
@@ -61,12 +54,16 @@ export default function NewVideoScreen() {
         <TextField
           label="YouTube link"
           value={url}
-          onChangeText={setUrl}
+          onChangeText={(text) => {
+            setUrl(text);
+            if (mutation.isError) mutation.reset();
+          }}
           placeholder="https://youtu.be/…"
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
           helper="A lecture up to 4 hours long. A link already in the library opens it instead."
+          error={mutation.isError ? videoErrorMessage(mutation.error) : null}
           className="mt-2"
         />
 
@@ -77,6 +74,7 @@ export default function NewVideoScreen() {
             onChange={setWork}
             allowNone
             allowNew={false}
+            hint={VIDEO_WORK_HINT}
           />
         </View>
       </ScrollView>
