@@ -1658,6 +1658,20 @@
       },
       "type": "icon"
     },
+    "1cXDXQP0": {
+      "componentId": "M4dbV8TV",
+      "index": "a1",
+      "name": "Button",
+      "parentId": "CUjvbCgq",
+      "props": {
+        "label": "Add and transcribe",
+        "state": "default"
+      },
+      "style": {
+        "width": "100%"
+      },
+      "type": "instance"
+    },
     "1d8hpZw3": {
       "icon": "chevron-right",
       "index": "a2",
@@ -2141,6 +2155,19 @@
         "width": "90%"
       },
       "type": "frame"
+    },
+    "2EWH4zFb": {
+      "content": "9:41",
+      "index": "a0",
+      "parentId": "vHVSdQSt",
+      "style": {
+        "color": "{color.ink}",
+        "font-family": "{font.body}",
+        "font-size": 16,
+        "font-weight": 600,
+        "line-height": 1.5
+      },
+      "type": "text"
     },
     "2FItfGgi": {
       "index": "a1",
@@ -3376,6 +3403,21 @@
         "width": "93%"
       },
       "type": "frame"
+    },
+    "3LLpKDVV": {
+      "content": "Work",
+      "index": "a0",
+      "parentId": "pBI3dlt4",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 11,
+        "font-weight": 600,
+        "letter-spacing": "0.08em",
+        "line-height": 1.2,
+        "text-transform": "uppercase"
+      },
+      "type": "text"
     },
     "3LxjED8d": {
       "content": "page",
@@ -11777,6 +11819,19 @@
       },
       "type": "frame"
     },
+    "AaP4MoU7": {
+      "content": "Link this lecture to a work (optional): its segments then show under that work in search.",
+      "index": "a0V",
+      "parentId": "z54rw0ES",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-weight": 400,
+        "line-height": 1.35
+      },
+      "type": "text"
+    },
     "AaeMGH2o": {
       "content": "page",
       "index": "a1",
@@ -13563,6 +13618,23 @@
       },
       "type": "icon"
     },
+    "BuzPFGZ8": {
+      "content": "Add video",
+      "index": "a0",
+      "parentId": "whVZciCz",
+      "style": {
+        "color": "{color.ink}",
+        "font-family": "{font.display}",
+        "font-size": 24,
+        "font-weight": 600,
+        "letter-spacing": "-0.01em",
+        "line-height": 1.2,
+        "overflow": "hidden",
+        "text-overflow": "ellipsis",
+        "white-space": "nowrap"
+      },
+      "type": "text"
+    },
     "BvYGXnH8": {
       "index": "a0",
       "name": "Page · 118",
@@ -13794,6 +13866,20 @@
       },
       "type": "frame"
     },
+    "CF2aPl1k": {
+      "content": "Transcription costs $0.20 per hour of audio.",
+      "index": "a0",
+      "parentId": "CUjvbCgq",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-weight": 400,
+        "line-height": 1.35,
+        "text-align": "center"
+      },
+      "type": "text"
+    },
     "CFLMnGw2": {
       "index": "a0",
       "name": "Bar",
@@ -13971,6 +14057,23 @@
       },
       "type": "frame"
     },
+    "CQ7RiFhe": {
+      "index": "a1",
+      "name": "Work Field",
+      "parentId": "pBI3dlt4",
+      "style": {
+        "align-items": "center",
+        "background": "{color.surface}",
+        "border": "1px solid {color.line}",
+        "border-radius": "{radius.md}",
+        "box-sizing": "border-box",
+        "display": "flex",
+        "gap": 12,
+        "min-height": 58,
+        "padding": "10px 14px"
+      },
+      "type": "frame"
+    },
     "CQ9kJaPS": {
       "content": "كِتَابُ الطَّهَارَةِ. المِيَاهُ الَّتِي يَجُوزُ التَّطْهِيرُ بِهَا…",
       "index": "a0",
@@ -14068,6 +14171,18 @@
         "align-items": "center",
         "display": "flex",
         "gap": 4
+      },
+      "type": "frame"
+    },
+    "CUjvbCgq": {
+      "index": "a0",
+      "name": "Actions",
+      "parentId": "vrOiIbiS",
+      "style": {
+        "display": "flex",
+        "flex-direction": "column",
+        "gap": 10,
+        "padding": "12px 24px 4px"
       },
       "type": "frame"
     },
@@ -20953,6 +21068,15 @@
         "line-height": 1.5
       },
       "type": "text"
+    },
+    "IVZ64nW8": {
+      "index": "a1",
+      "name": "Spacer",
+      "parentId": "vHVSdQSt",
+      "style": {
+        "flex": 1
+      },
+      "type": "frame"
     },
     "IVhS12ZT": {
       "index": "a1",
@@ -28017,6 +28141,26 @@
       },
       "type": "text"
     },
+    "OzG9Zx6u": {
+      "componentId": "Fm1JH5xg",
+      "index": "a0",
+      "name": "TextField",
+      "parentId": "jiPieBTr",
+      "props": {
+        "helper": true,
+        "helperText": "YouTube has no public video with this id",
+        "label": "YouTube link",
+        "placeholder": false,
+        "rtl": false,
+        "state": "error",
+        "value": "https://youtu.be/aB3dE5fG7hJ"
+      },
+      "style": {
+        "flex-shrink": 0,
+        "width": "100%"
+      },
+      "type": "instance"
+    },
     "OzmNGETq": {
       "index": "a1",
       "name": "Home Indicator",
@@ -28272,6 +28416,19 @@
         "gap": 8
       },
       "type": "frame"
+    },
+    "PFRwdxy8": {
+      "content": "Link this lecture to a work (optional): its segments then show under that work in search.",
+      "index": "a0V",
+      "parentId": "RGboSR4H",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-weight": 400,
+        "line-height": 1.35
+      },
+      "type": "text"
     },
     "PGLkhd2d": {
       "icon": "chevron-right",
@@ -29626,6 +29783,20 @@
       },
       "type": "text"
     },
+    "QjBKTLmf": {
+      "index": "a1",
+      "name": "Header",
+      "parentId": "RohByx0O",
+      "style": {
+        "align-items": "center",
+        "box-sizing": "border-box",
+        "display": "flex",
+        "flex-shrink": 0,
+        "gap": 12,
+        "padding": "6px 20px 10px"
+      },
+      "type": "frame"
+    },
     "QjNq1X4s": {
       "index": "a0",
       "name": "Bar",
@@ -30322,6 +30493,19 @@
       },
       "type": "frame"
     },
+    "RJQ65l3u": {
+      "icon": "chevron-down",
+      "index": "a1",
+      "parentId": "CQ7RiFhe",
+      "set": "lucide",
+      "style": {
+        "color": "{color.ink-3}",
+        "flex-shrink": 0,
+        "height": 18,
+        "width": 18
+      },
+      "type": "icon"
+    },
     "RKBqZqpF": {
       "index": "a0",
       "name": "Scan",
@@ -30827,6 +31011,23 @@
         "gap": 8
       },
       "type": "frame"
+    },
+    "RohByx0O": {
+      "name": "New video · Refused",
+      "style": {
+        "background": "{color.bg}",
+        "color": "{color.ink}",
+        "display": "flex",
+        "flex-direction": "column",
+        "font-family": "{font.body}",
+        "height": 852,
+        "overflow": "hidden",
+        "position": "relative",
+        "width": 393
+      },
+      "type": "frame",
+      "x": 1699,
+      "y": 6072
     },
     "RpwFAyIP": {
       "index": "a0",
@@ -37868,6 +38069,18 @@
       },
       "type": "instance"
     },
+    "XzCAPHZG": {
+      "icon": "signal",
+      "index": "a2",
+      "parentId": "vHVSdQSt",
+      "set": "lucide",
+      "style": {
+        "flex-shrink": 0,
+        "height": 17,
+        "width": 17
+      },
+      "type": "icon"
+    },
     "Y0JhT77N": {
       "index": "aC",
       "name": "Line",
@@ -38055,6 +38268,19 @@
         "gap": 10
       },
       "type": "frame"
+    },
+    "Y8lbfez6": {
+      "content": "Link this lecture to a work (optional): its segments then show under that work in search.",
+      "index": "a0V",
+      "parentId": "7Qkbk2KL",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-weight": 400,
+        "line-height": 1.35
+      },
+      "type": "text"
     },
     "Y9YWAHWt": {
       "content": "page",
@@ -41368,6 +41594,19 @@
       },
       "type": "frame"
     },
+    "b9xuwVak": {
+      "content": "No work",
+      "index": "a0",
+      "parentId": "zxtbiSNi",
+      "style": {
+        "color": "{color.ink}",
+        "font-family": "{font.body}",
+        "font-size": 15,
+        "font-weight": 600,
+        "line-height": 1.5
+      },
+      "type": "text"
+    },
     "bAHEL957": {
       "icon": "play",
       "index": "a0",
@@ -42788,6 +43027,19 @@
         "flex-shrink": 0,
         "height": 8,
         "width": 8
+      },
+      "type": "frame"
+    },
+    "cZsBQcXD": {
+      "index": "a1",
+      "name": "Home Indicator",
+      "parentId": "vrOiIbiS",
+      "style": {
+        "align-items": "center",
+        "display": "flex",
+        "flex-shrink": 0,
+        "height": 30,
+        "justify-content": "center"
       },
       "type": "frame"
     },
@@ -50724,6 +50976,21 @@
       },
       "type": "frame"
     },
+    "jiPieBTr": {
+      "index": "a2",
+      "name": "Content",
+      "parentId": "RohByx0O",
+      "style": {
+        "box-sizing": "border-box",
+        "display": "flex",
+        "flex": 1,
+        "flex-direction": "column",
+        "gap": 20,
+        "overflow": "hidden",
+        "padding": "8px 24px 24px"
+      },
+      "type": "frame"
+    },
     "jiQS1I8s": {
       "content": "9:41",
       "index": "a0",
@@ -52721,6 +52988,18 @@
         "padding": "6px 20px 10px"
       },
       "type": "frame"
+    },
+    "lTGH5HQY": {
+      "icon": "battery-full",
+      "index": "a4",
+      "parentId": "vHVSdQSt",
+      "set": "lucide",
+      "style": {
+        "flex-shrink": 0,
+        "height": 22,
+        "width": 22
+      },
+      "type": "icon"
     },
     "lTLP62rt": {
       "index": "a0",
@@ -56697,6 +56976,18 @@
       },
       "type": "frame"
     },
+    "pBI3dlt4": {
+      "index": "a1",
+      "name": "Work",
+      "parentId": "jiPieBTr",
+      "style": {
+        "display": "flex",
+        "flex-direction": "column",
+        "flex-shrink": 0,
+        "gap": 6
+      },
+      "type": "frame"
+    },
     "pBhLIb8n": {
       "componentId": "3n4g497P",
       "index": "a1",
@@ -59169,6 +59460,21 @@
       "parentId": "t2YxLjtG",
       "props": {
         "label": "Review 4"
+      },
+      "type": "instance"
+    },
+    "rUfeVPTl": {
+      "componentId": "m6GU5N7j",
+      "index": "a0",
+      "name": "IconButton",
+      "overrides": {
+        "7FTSPNV7": {
+          "icon": "x"
+        }
+      },
+      "parentId": "QjBKTLmf",
+      "props": {
+        "variant": "tonal"
       },
       "type": "instance"
     },
@@ -61857,6 +62163,18 @@
       },
       "type": "frame"
     },
+    "tcWoW5em": {
+      "icon": "wifi",
+      "index": "a3",
+      "parentId": "vHVSdQSt",
+      "set": "lucide",
+      "style": {
+        "flex-shrink": 0,
+        "height": 17,
+        "width": 17
+      },
+      "type": "icon"
+    },
     "tdzlOICO": {
       "index": "a0",
       "name": "Bar",
@@ -62073,6 +62391,19 @@
         "state": "default"
       },
       "type": "instance"
+    },
+    "trVV64kS": {
+      "content": "Link this lecture to a work (optional): its segments then show under that work in search.",
+      "index": "a0V",
+      "parentId": "pBI3dlt4",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-weight": 400,
+        "line-height": 1.35
+      },
+      "type": "text"
     },
     "tsR81FWU": {
       "index": "a1",
@@ -63450,6 +63781,21 @@
       },
       "type": "frame"
     },
+    "vHVSdQSt": {
+      "index": "a0",
+      "name": "Status Bar",
+      "parentId": "RohByx0O",
+      "style": {
+        "align-items": "center",
+        "box-sizing": "border-box",
+        "display": "flex",
+        "flex-shrink": 0,
+        "gap": 6,
+        "height": 54,
+        "padding": "0 28px 0 34px"
+      },
+      "type": "frame"
+    },
     "vI1nQ9lZ": {
       "componentId": "Ulw55mNY",
       "index": "a0",
@@ -64131,6 +64477,19 @@
       },
       "type": "text"
     },
+    "vrOiIbiS": {
+      "index": "a3",
+      "name": "Action Bar",
+      "parentId": "RohByx0O",
+      "style": {
+        "background": "{color.surface}",
+        "border-top": "1px solid {color.line}",
+        "display": "flex",
+        "flex-direction": "column",
+        "flex-shrink": 0
+      },
+      "type": "frame"
+    },
     "vrm4HMKf": {
       "index": "a0",
       "name": "Steps",
@@ -64167,6 +64526,19 @@
         "font-weight": 700,
         "line-height": 1.5,
         "text-align": "left"
+      },
+      "type": "text"
+    },
+    "vx5ORMM3": {
+      "content": "Shown as ungrouped",
+      "index": "a1",
+      "parentId": "zxtbiSNi",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-weight": 400,
+        "line-height": 1.35
       },
       "type": "text"
     },
@@ -64799,6 +65171,19 @@
       },
       "type": "icon"
     },
+    "whVZciCz": {
+      "index": "a1",
+      "name": "Title",
+      "parentId": "QjBKTLmf",
+      "style": {
+        "display": "flex",
+        "flex": 1,
+        "flex-direction": "column",
+        "gap": 0,
+        "min-width": 0
+      },
+      "type": "frame"
+    },
     "wibLW2yg": {
       "index": "a1",
       "name": "Spacer",
@@ -64971,6 +65356,18 @@
         "flex-shrink": 0,
         "height": 6,
         "width": 6
+      },
+      "type": "frame"
+    },
+    "wopiJ9ty": {
+      "index": "a0",
+      "name": "Bar",
+      "parentId": "cZsBQcXD",
+      "style": {
+        "background": "{color.ink}",
+        "border-radius": "{radius.full}",
+        "height": 5,
+        "width": 134
       },
       "type": "frame"
     },
@@ -68518,6 +68915,18 @@
         "flex-shrink": 0,
         "height": 6,
         "width": 6
+      },
+      "type": "frame"
+    },
+    "zxtbiSNi": {
+      "index": "a0",
+      "name": "Text",
+      "parentId": "CQ7RiFhe",
+      "style": {
+        "display": "flex",
+        "flex": 1,
+        "flex-direction": "column",
+        "gap": 0
       },
       "type": "frame"
     },
