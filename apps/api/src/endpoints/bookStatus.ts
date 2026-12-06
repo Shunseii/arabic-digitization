@@ -32,6 +32,10 @@ export const toFileStatus = ({
 // generated columns of migration 0010, walked by idx_files_book_order).
 const ORDER_BY = "sort_page, sort_hint, file_id";
 
+// Mirrors @qiraa/shared STATUS_DELTA_WINDOW_MS (the Worker doesn't depend on
+// the shared package): a `since` older than this gets every file.
+const STATUS_DELTA_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 // Per-file status for a book (no transcription text). With `since`, returns only
 // files updated after that time; `files_total` lets the client detect deletions
 // (a merged list longer than `files_total` means it must refetch in full).
@@ -48,7 +52,7 @@ export const BookStatus = HttpApiEndpoint.get(
           Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
         ]).annotate({
           description:
-            "Epoch ms; only return files with updated_at > since. Omit for all files.",
+            "Epoch ms; only return files with updated_at > since. Omit for all files. A since older than a day returns all files.",
         }),
       ),
     },
@@ -73,7 +77,7 @@ export const bookStatus: EndpointHandler<typeof BookStatus> = ({
     const { env } = yield* WorkerContext;
     const since = query.since === "" ? 0 : query.since;
     const filesQuery =
-      since === undefined
+      since === undefined || since < Date.now() - STATUS_DELTA_WINDOW_MS
         ? env.DB.prepare(
             `SELECT ${FILE_STATUS_COLUMNS} FROM files WHERE book_id = ? ORDER BY ${ORDER_BY}`,
           ).bind(params.bookId)
@@ -81,8 +85,9 @@ export const bookStatus: EndpointHandler<typeof BookStatus> = ({
           // prefer walking the page-order index to skip the sort, which reads
           // every file in the book to return the few that changed. The index
           // spans all books, so this also reads other books' recent changes;
-          // that's a few rows, and a per-book index would cost a write per
-          // page update.
+          // within STATUS_DELTA_WINDOW_MS that's a few rows (older `since`
+          // reads the book in full above), and a per-book index would cost a
+          // write per page update.
           env.DB.prepare(
             `SELECT ${FILE_STATUS_COLUMNS} FROM files INDEXED BY idx_files_updated
 			 WHERE book_id = ? AND updated_at > ? ORDER BY ${ORDER_BY}`,

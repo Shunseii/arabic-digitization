@@ -16,7 +16,6 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useConfigState } from "@/lib/config-context";
-import { loadRecentFiles } from "@/lib/status";
 import { useColors } from "@/theme";
 
 const READABLE: FileStatus["state"][] = ["done", "approved", "needs_review"];
@@ -99,7 +98,7 @@ export default function ActivityScreen() {
   });
   const recentQuery = useQuery({
     queryKey: ["recent"],
-    queryFn: () => loadRecentFiles(25),
+    queryFn: () => api.recentFiles(25),
     enabled: configured,
   });
 
@@ -181,13 +180,13 @@ export default function ActivityScreen() {
             </T>
             <ListCard>
               {recent.map((r, i) => {
-                const readable = READABLE.includes(r.file.state);
+                const readable = READABLE.includes(r.state);
                 return (
                   <Pressable
-                    key={r.file.file_id}
+                    key={r.file_id}
                     disabled={!readable}
                     onPress={() =>
-                      router.push(`/reader/${r.book_id}/${r.file.file_id}`)
+                      router.push(`/reader/${r.book_id}/${r.file_id}`)
                     }
                     className={`flex-row items-center gap-3.5 py-3.5 active:opacity-70 ${i > 0 ? "border-t border-line" : ""}`}
                   >
@@ -197,13 +196,11 @@ export default function ActivityScreen() {
                         numberOfLines={1}
                         style={{
                           fontSize:
-                            String(r.file.page_number ?? "").length > 3
-                              ? 15
-                              : 18,
+                            String(r.page_number ?? "").length > 3 ? 15 : 18,
                           lineHeight: 28,
                         }}
                       >
-                        {r.file.page_number ?? "—"}
+                        {r.page_number ?? "—"}
                       </T>
                       <T variant="caption" className="font-body text-ink-3">
                         page
@@ -215,11 +212,11 @@ export default function ActivityScreen() {
                         numberOfLines={1}
                         className="font-ar-bold"
                       >
-                        {r.title}
+                        {r.book_title}
                       </T>
                       <StatusLine
-                        state={r.file.state}
-                        trailing={`· ${timeAgo(r.file.updated_at)}`}
+                        state={r.state}
+                        trailing={`· ${timeAgo(r.updated_at)}`}
                       />
                     </View>
                     <Feather

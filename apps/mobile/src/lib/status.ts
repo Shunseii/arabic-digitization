@@ -1,4 +1,8 @@
-import { type FileStatus, withReviewQueue } from "@qiraa/shared";
+import {
+  type FileStatus,
+  STATUS_DELTA_WINDOW_MS,
+  withReviewQueue,
+} from "@qiraa/shared";
 import { api } from "@/lib/api";
 import { queryClient } from "@/lib/query";
 
@@ -20,8 +24,9 @@ const byPage = (a: FileStatus, b: FileStatus): number => {
 
 /**
  * A book's files. When the cache already holds them, fetches only files
- * changed since then and merges; falls back to a full fetch when the merged
- * count disagrees with the server's total (files were deleted, or missed).
+ * changed since then and merges; falls back to a full fetch when the cache is
+ * over a day old, or the merged count disagrees with the server's total
+ * (files were deleted, or missed).
  */
 export const loadStatus = async (bookId: string): Promise<FileStatus[]> => {
   const previous = queryClient.getQueryData<FileStatus[]>(statusKey(bookId));
@@ -32,6 +37,8 @@ export const loadStatus = async (bookId: string): Promise<FileStatus[]> => {
   if (!previous || previous.length === 0) return full();
 
   const newest = previous.reduce((max, f) => Math.max(max, f.updated_at), 0);
+  // The server answers a since this old with every file anyway.
+  if (newest < Date.now() - STATUS_DELTA_WINDOW_MS) return full();
   const delta = await api.status({
     bookId,
     since: Math.max(0, newest - OVERLAP_MS),
@@ -41,23 +48,4 @@ export const loadStatus = async (bookId: string): Promise<FileStatus[]> => {
   if (byId.size !== delta.files_total) return full();
   // The queue list is always complete, so it applies to every cached page.
   return withReviewQueue([...byId.values()].sort(byPage), delta.review_queue);
-};
-
-/** Recent page-fragments across all books, newest first (for Activity). */
-export const loadRecentFiles = async (
-  limit = 20,
-): Promise<{ book_id: string; title: string; file: FileStatus }[]> => {
-  const books = await api.listBooks();
-  const groups = await Promise.all(
-    books.map(async (b) => {
-      const files = await loadStatus(b.id);
-      // Seed the book screen's cache so later loads of either are deltas.
-      queryClient.setQueryData(statusKey(b.id), files);
-      return files.map((file) => ({ book_id: b.id, title: b.title, file }));
-    }),
-  );
-  return groups
-    .flat()
-    .sort((a, b) => b.file.updated_at - a.file.updated_at)
-    .slice(0, limit);
 };

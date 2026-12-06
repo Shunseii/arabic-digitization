@@ -25,6 +25,8 @@ import type {
   QueuePageReviewResponse,
   QueueReviewResponse,
   QueueVideoReviewResponse,
+  RecentFile,
+  RecentFilesResponse,
   ResumeBookResponse,
   RetryVideoResponse,
   ReviewSummaryResponse,
@@ -205,6 +207,16 @@ export const api = {
         { headers: authHeaders() },
       ),
     ),
+
+  /** The newest-changed pages across every book, newest first. */
+  recentFiles: async (limit = 25): Promise<RecentFile[]> =>
+    (
+      await asJson<RecentFilesResponse>(
+        await fetch(`${base()}/api/files/recent?limit=${limit}`, {
+          headers: authHeaders(),
+        }),
+      )
+    ).files,
 
   fileText: async ({
     bookId,

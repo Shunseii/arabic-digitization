@@ -540,6 +540,12 @@ export interface QueuedReview {
   in_review: boolean;
 }
 
+/**
+ * GET /api/books/:id/status answers a `since` older than this with every file,
+ * since a delta that far back reads more rows than the book holds.
+ */
+export const STATUS_DELTA_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 /** Sets each file's review_queue from the book's full queue list. */
 export const withReviewQueue = (
   files: FileStatus[],

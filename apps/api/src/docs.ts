@@ -185,7 +185,9 @@ GET /api/books/:bookId/status[?since=<epoch ms>]
   // into the previous list by file_id. files_total always counts every file:
   // if the merged list is longer, files were deleted, so refetch without since.
   // Pass since a minute below the newest updated_at you hold: a slow write can
-  // commit with an older timestamp than one you already saw.
+  // commit with an older timestamp than one you already saw. A since older
+  // than a day returns every file (cheaper than a delta that far back), so
+  // replace the list rather than merge when your newest is that old.
   // input_tokens/output_tokens/cost_usd are null for pages OCR'd before usage
   // tracking (or not done yet); cost_usd is null if the model has no known price.
 

@@ -855,6 +855,8 @@ describe("books", () => {
 
 describe("book status", () => {
   const FILE_COUNT = 120;
+  // Recent enough that a `since` near it gets a delta, not a full read.
+  const UPDATED = Date.now() - 60_000;
 
   beforeAll(async () => {
     await seedBook({ h, id: "status-1" });
@@ -869,7 +871,7 @@ describe("book status", () => {
         role: i % 2 ? "matn" : null,
         preview: `preview ${i}`,
         error: i % 10 === 0 ? "boom" : null,
-        updatedAt: 1_000 + i,
+        updatedAt: UPDATED + i,
         textEditedAt: i === 5 ? 9_999 : null,
         inputTokens: i % 10 === 0 ? null : 100 + i,
         outputTokens: i % 10 === 0 ? null : 50 + i,
@@ -953,7 +955,7 @@ describe("book status", () => {
       order_hint: 2,
       preview: "preview 5",
       error: null,
-      updated_at: 1_005,
+      updated_at: UPDATED + 5,
       text_edited_at: 9_999,
       input_tokens: 105,
       output_tokens: 55,
@@ -987,7 +989,7 @@ describe("book status", () => {
 
   it("returns only files updated after `since`", async () => {
     const response = await h.api(
-      `/api/books/status-1/status?since=${1_000 + FILE_COUNT - 3}`,
+      `/api/books/status-1/status?since=${UPDATED + FILE_COUNT - 3}`,
     );
     const body = (await response.json()) as {
       files: { file_id: string }[];
@@ -1004,7 +1006,7 @@ describe("book status", () => {
     const { counts } = await measured({
       h,
       request: () =>
-        h.api(`/api/books/status-1/status?since=${1_000 + FILE_COUNT - 3}`),
+        h.api(`/api/books/status-1/status?since=${UPDATED + FILE_COUNT - 3}`),
     });
     // The book lookup, the counters, and the two changed files.
     expect(counts.d1RowsRead).toBeLessThanOrEqual(15);
@@ -1022,6 +1024,44 @@ describe("book status", () => {
       status: 404,
       error: "Book 'status-missing' not found",
     });
+  });
+
+  it("reads the book in full when since is older than a day", async () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const twoDaysAgo = Date.now() - 2 * DAY;
+    await seedBook({ h, id: "status-stale" });
+    await seedFiles({
+      h,
+      bookId: "status-stale",
+      files: Array.from({ length: 3 }, (_, i) => ({
+        fileId: `ss-${i}`,
+        page: i + 1,
+        updatedAt: twoDaysAgo - DAY,
+      })),
+    });
+    // Another book that changed a lot since then: a delta walks the shared
+    // updated_at index over all of it to find this book's few rows.
+    await seedBook({ h, id: "status-busy" });
+    await seedFiles({
+      h,
+      bookId: "status-busy",
+      files: Array.from({ length: 400 }, (_, i) => ({
+        fileId: `sb-${String(i).padStart(3, "0")}`,
+        page: i + 1,
+        updatedAt: twoDaysAgo + i,
+      })),
+    });
+
+    const path = `/api/books/status-stale/status?since=${twoDaysAgo - 2 * DAY}`;
+    const { counts } = await measured({ h, request: () => h.api(path) });
+    // The book's own three files (index entry plus row each), not the 400.
+    expect(counts.d1RowsRead).toBeLessThanOrEqual(2 * 3 + 12);
+    const body = (await (await h.api(path)).json()) as {
+      files: { file_id: string }[];
+      files_total: number;
+    };
+    expect(body.files.map((f) => f.file_id)).toEqual(["ss-0", "ss-1", "ss-2"]);
+    expect(body.files_total).toBe(3);
   });
 
   it("treats an empty since as 0", async () => {
@@ -1129,6 +1169,15 @@ describe("recent files", () => {
   });
 
   it("returns 25 files by default and validates limit", async () => {
+    // What both apps' Activity screens ask for, in place of every book's status.
+    const { counts } = await measured({
+      h,
+      request: () => h.api("/api/files/recent?limit=25"),
+    });
+    expect(counts).toMatchObject({ d1Queries: 1 });
+    // About an index entry plus a row per file.
+    expect(counts.d1RowsRead).toBeLessThanOrEqual(2 * 25 + 10);
+
     const body = (await (await h.api("/api/files/recent")).json()) as {
       files: { updated_at: number }[];
     };
