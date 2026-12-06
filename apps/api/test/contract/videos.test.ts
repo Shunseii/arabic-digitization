@@ -377,6 +377,38 @@ describe("POST /api/videos", () => {
     expect(counts.d1RowsRead).toBeLessThanOrEqual(2);
   });
 
+  it("answers with the video's fields only", async () => {
+    h.youtube.videos.set("shapeVideo1", youtubeItem({ id: "shapeVideo1" }));
+    const response = await postJson({
+      h,
+      path: "/api/videos",
+      body: { url: "shapeVideo1" },
+    });
+    const { video } = (await response.json()) as {
+      video: Record<string, unknown>;
+    };
+    expect(Object.keys(video).sort()).toEqual(
+      [
+        "id",
+        "youtube_id",
+        "url",
+        "title",
+        "channel",
+        "duration_ms",
+        "published_at",
+        "status",
+        "error",
+        "work_id",
+        "segment_count",
+        "word_count",
+        "review_enabled",
+        "transcribe_cost_usd",
+        "created_at",
+        "updated_at",
+      ].sort(),
+    );
+  });
+
   it("answers 409 with the existing video for a link already added", async () => {
     const [existing] = await h.query<{ id: string }>(
       "SELECT id FROM videos WHERE youtube_id = 'ti0Ovt6M0-k'",

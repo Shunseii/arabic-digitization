@@ -77,12 +77,15 @@ interface SegmentRow {
   word_times: string;
   uncertain: string | null;
   review_status: string | null;
+  reviewed_at: number | null;
+  review_words_added: number | null;
+  review_words_removed: number | null;
 }
 
 const segments = (world: TestWorld) =>
   world.sqlite
     .prepare(
-      "SELECT id, idx, start_ms, end_ms, chapter_idx, text, word_times, uncertain, review_status FROM video_segments ORDER BY idx",
+      "SELECT id, idx, start_ms, end_ms, chapter_idx, text, word_times, uncertain, review_status, reviewed_at, review_words_added, review_words_removed FROM video_segments ORDER BY idx",
     )
     .all() as unknown as SegmentRow[];
 
@@ -433,7 +436,12 @@ describe("segment review", () => {
       expect(row.text).toBe(fixWord(old?.text ?? ""));
       // Same word count: the replaced word takes the old word's timing.
       expect(row.word_times).toBe(old?.word_times);
-      expect(row.review_status).toBe("applied");
+      expect(row).toMatchObject({
+        review_status: "applied",
+        reviewed_at: expect.any(Number),
+        review_words_added: 1,
+        review_words_removed: 1,
+      });
     }
     const reviews = reviewRows(world);
     expect(reviews.every((r) => r.status === "applied")).toBe(true);

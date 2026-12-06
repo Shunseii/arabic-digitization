@@ -92,9 +92,25 @@ export type VideoRow = Omit<typeof Video.Type, "review_enabled"> & {
   review_enabled: number;
 };
 
+// Field by field: responses are not re-encoded, so a spread row would leak
+// any other column it carries.
 export const toVideo = (row: VideoRow): typeof Video.Type => ({
-  ...row,
+  id: row.id,
+  youtube_id: row.youtube_id,
+  url: row.url,
+  title: row.title,
+  channel: row.channel,
+  duration_ms: row.duration_ms,
+  published_at: row.published_at,
+  status: row.status,
+  error: row.error,
+  work_id: row.work_id,
+  segment_count: row.segment_count,
+  word_count: row.word_count,
   review_enabled: row.review_enabled === 1,
+  transcribe_cost_usd: row.transcribe_cost_usd,
+  created_at: row.created_at,
+  updated_at: row.updated_at,
 });
 
 export const toVideoDetail = (

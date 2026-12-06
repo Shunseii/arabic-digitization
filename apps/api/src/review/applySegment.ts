@@ -177,21 +177,27 @@ export function applySegmentReview(
       const usage = record.usage ?? NO_USAGE;
       const billed = usage.inputTokens > 0 || usage.outputTokens > 0;
       const stats = record.stats ?? { wordsAdded: 0, wordsRemoved: 0 };
+      // The SET expressions see the row as it was, so "reviewed" is decided
+      // from the new status expression, not the review_status column.
+      const reviewedSql = `(${statusSql}) IN ('applied', 'no_changes')`;
       return statement(
         `UPDATE video_segments
             SET review_cost_usd = CASE WHEN ? THEN COALESCE(review_cost_usd, 0) + ? ELSE review_cost_usd END,
                 review_status = ${statusSql},
-                reviewed_at = CASE WHEN review_status IN ('applied', 'no_changes') THEN ? ELSE reviewed_at END,
-                review_words_added = CASE WHEN review_status IN ('applied', 'no_changes') THEN ? ELSE review_words_added END,
-                review_words_removed = CASE WHEN review_status IN ('applied', 'no_changes') THEN ? ELSE review_words_removed END,
+                reviewed_at = CASE WHEN ${reviewedSql} THEN ? ELSE reviewed_at END,
+                review_words_added = CASE WHEN ${reviewedSql} THEN ? ELSE review_words_added END,
+                review_words_removed = CASE WHEN ${reviewedSql} THEN ? ELSE review_words_removed END,
                 updated_at = ?
           WHERE id = ? AND ${notRecorded.sql}`,
         [
           billed ? 1 : 0,
           reviewCostUsd(usage),
           ...statusParams,
+          ...statusParams,
           at,
+          ...statusParams,
           stats.wordsAdded,
+          ...statusParams,
           stats.wordsRemoved,
           at,
           segmentId,
