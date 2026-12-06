@@ -632,10 +632,9 @@ export const reviewStateOf = ({
       detail: `Review pending · next run ${at}`,
     };
   }
-  const lastFailed =
-    item.review_status != null &&
-    item.review_status !== "applied" &&
-    item.review_status !== "no_changes";
+  const succeeded =
+    item.review_status === "applied" || item.review_status === "no_changes";
+  const lastFailed = item.review_status != null && !succeeded;
   if (item.reviewed_at != null) {
     return {
       kind: "reviewed",
@@ -646,6 +645,15 @@ export const reviewStateOf = ({
     };
   }
   if (item.review_status == null) return null;
+  // A successful review always reads as reviewed, even on a record that
+  // lacks its time (segments reviewed before 4116883 stored none).
+  if (succeeded) {
+    return {
+      kind: "reviewed",
+      label: "Reviewed",
+      detail: `Reviewed${wordsChanged(item)}`,
+    };
+  }
   if (SKIPPED.has(item.review_status)) {
     return {
       kind: "skipped",
