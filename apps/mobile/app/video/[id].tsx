@@ -314,10 +314,10 @@ export default function VideoScreen() {
                   icon="loader"
                   title={
                     video.status === "transcribing"
-                      ? "Transcribing the lecture"
+                      ? "Transcribing the video"
                       : "Splitting it into segments"
                   }
-                  body="Long lectures take a few minutes. Pull down to check."
+                  body="Long videos take a few minutes. Pull down to check."
                 />
               </View>
             ) : null}

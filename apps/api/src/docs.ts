@@ -310,8 +310,8 @@ GET /api/books/:bookId/files/:fileId/reviews
   // chars_changed: per changed stretch, the longer of old and new text.
   404 if file missing.
 
-## Lecture videos (YouTube)
-A lecture video is added by its YouTube link. The server reads its metadata
+## Videos (YouTube)
+A video is added by its YouTube link. The server reads its metadata
 (title, channel, duration, chapters from timestamped description lines) from
 YouTube, and ElevenLabs Scribe transcribes it in the background with word
 timestamps. Only text, ids, metadata and timings are stored, never audio or
@@ -414,7 +414,7 @@ DELETE /api/videos/:videoId
 
 Search (Meilisearch, queried directly with the read key): two indexes.
 - "books": page chunks, as before. Unchanged by videos.
-- "segments": lecture segment chunks, one hit per segment (distinct
+- "segments": video segment chunks, one hit per segment (distinct
   segment_id). Fields: id, segment_id, segment_idx, video_id, youtube_id,
   start_ms, video_title, work_id, work_name, author, tags, text (the matched
   chunk), segment_text (the whole segment). Filterable: video_id, youtube_id,

@@ -122,12 +122,12 @@ Review (Opus proofreads OCR'd pages against the scan; costs money, ~$0.03/page)
                                   Reviews never touch hand-edited pages; each applied
                                   review is a "review" entry in corpus history.
 
-Lecture videos (YouTube, transcribed into timed segments; $0.20 per hour of audio)
+Videos (YouTube, transcribed into timed segments; $0.20 per hour of audio)
 <video> is a video id or (part of) its title; <segment> a segment id or its
 position in the video (0, 1, ...).
   corpus videos                   list videos with status and segment counts
   corpus video add <url> [--work <id>]
-                                  add a YouTube lecture; it is transcribed in the
+                                  add a YouTube video; it is transcribed in the
                                   background (a link already added shows that video)
   corpus video show <video>       the transcript: one line per segment, with its
                                   timestamp link (https://youtu.be/<id>?t=<s>)
@@ -154,7 +154,7 @@ Activity
 
 Search
   corpus search <query> [--book <book>] [--ratio 0..1] [--limit n]
-                                  hybrid search of pages and lecture segments;
+                                  hybrid search of pages and video segments;
                                   ratio 0 = keyword, 1 = semantic. With --book,
                                   pages only
 
@@ -1562,7 +1562,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
               ]),
           ...(review.waiting_videos?.length
             ? [
-                "Lecture segments waiting for the next batch",
+                "Video segments waiting for the next batch",
                 ...review.waiting_videos.map(
                   (w) =>
                     `  ${w.segments} segments  ${w.title}  (${w.video_id})${w.retrying ? `  ${w.retrying} retrying` : ""}`,
@@ -1628,7 +1628,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
                 (h) =>
                   `${h.book_title} · ص ${h.page_number ?? "?"}  (${h.file_id})\n    ${h.snippet}`,
               ),
-              ...(segments.length > 0 ? ["\nLectures"] : []),
+              ...(segments.length > 0 ? ["\nVideos"] : []),
               ...segments.map(
                 (h) =>
                   `${formatTimestamp(h.start_ms)} · ${h.video_title}  ${h.url}  (video ${h.video_id}, segment ${h.segment_idx})\n    ${h.snippet}`,

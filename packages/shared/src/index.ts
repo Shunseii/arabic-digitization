@@ -936,9 +936,9 @@ export interface HighlightResponse {
 
 // ---- lecture videos ------------------------------------------------------------
 //
-// YouTube lectures transcribed into timed segments (GET /llms.txt, "Lecture
-// videos"). Times are epoch ms (created_at, ...) or ms from the start of the
-// video (start_ms, end_ms, word_times).
+// YouTube lectures transcribed into timed segments (GET /llms.txt, "Videos").
+// Times are epoch ms (created_at, ...) or ms from the start of the video
+// (start_ms, end_ms, word_times).
 
 export type VideoStatus = "transcribing" | "processing" | "done" | "failed";
 
@@ -1119,7 +1119,7 @@ export const youtubeAt = ({
 
 /** The work picker's hint on Add video. */
 export const VIDEO_WORK_HINT =
-  "Link this lecture to a work (optional): its segments then show under that work in search.";
+  "Link this video to a work (optional): its segments then show under that work in search.";
 
 export const VIDEO_STATUS_LABEL: Record<VideoStatus, string> = {
   transcribing: "Transcribing",

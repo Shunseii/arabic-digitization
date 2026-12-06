@@ -146,6 +146,6 @@ export const searchSegments = async ({
   });
   if (res.status === 401 || res.status === 403 || res.status === 404)
     return null;
-  if (!res.ok) throw new Error(`Lecture search failed (${res.status})`);
+  if (!res.ok) throw new Error(`Video search failed (${res.status})`);
   return ((await res.json()) as { hits: SegmentHit[] }).hits;
 };

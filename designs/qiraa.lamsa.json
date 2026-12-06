@@ -6867,7 +6867,7 @@
     },
     "6KUTuiFV": {
       "index": "a2W",
-      "name": "Lectures",
+      "name": "Videos",
       "parentId": "pRNJXk0a",
       "style": {
         "background": "{color.surface}",
@@ -7636,7 +7636,7 @@
       "parentId": "vABLnPhR",
       "props": {
         "helper": true,
-        "helperText": "A lecture up to 4 hours long. A link already in the library opens it instead.",
+        "helperText": "A video up to 4 hours long. A link already in the library opens it instead.",
         "label": "YouTube link",
         "placeholder": true,
         "rtl": false,
@@ -11820,7 +11820,7 @@
       "type": "frame"
     },
     "AaP4MoU7": {
-      "content": "Link this lecture to a work (optional): its segments then show under that work in search.",
+      "content": "Link this video to a work (optional): its segments then show under that work in search.",
       "index": "a0V",
       "parentId": "z54rw0ES",
       "style": {
@@ -26418,7 +26418,7 @@
       "name": "SearchField",
       "parentId": "oHVJd7AB",
       "props": {
-        "value": "Search lectures, channels"
+        "value": "Search videos, channels"
       },
       "style": {
         "width": "100%"
@@ -28418,7 +28418,7 @@
       "type": "frame"
     },
     "PFRwdxy8": {
-      "content": "Link this lecture to a work (optional): its segments then show under that work in search.",
+      "content": "Link this video to a work (optional): its segments then show under that work in search.",
       "index": "a0V",
       "parentId": "RGboSR4H",
       "style": {
@@ -34126,7 +34126,7 @@
       "parentId": "A2Smoylu",
       "props": {
         "helper": true,
-        "helperText": "A lecture up to 4 hours long. A link already in the library opens it instead.",
+        "helperText": "A video up to 4 hours long. A link already in the library opens it instead.",
         "label": "YouTube link",
         "placeholder": false,
         "rtl": false,
@@ -34576,7 +34576,7 @@
       "type": "frame"
     },
     "UplAgIku": {
-      "content": "Add a YouTube link. The lecture is transcribed into timed segments you can read, search and open at any moment.",
+      "content": "Add a YouTube link. The video is transcribed into timed segments you can read, search and open at any moment.",
       "index": "a2",
       "parentId": "I4h6KVuP",
       "style": {
@@ -38155,7 +38155,7 @@
       "parentId": "YkQKKhn2",
       "props": {
         "helper": true,
-        "helperText": "A lecture up to 4 hours long. A link already in the library opens it instead.",
+        "helperText": "A video up to 4 hours long. A link already in the library opens it instead.",
         "label": "YouTube link",
         "placeholder": false,
         "rtl": false,
@@ -38270,7 +38270,7 @@
       "type": "frame"
     },
     "Y8lbfez6": {
-      "content": "Link this lecture to a work (optional): its segments then show under that work in search.",
+      "content": "Link this video to a work (optional): its segments then show under that work in search.",
       "index": "a0V",
       "parentId": "7Qkbk2KL",
       "style": {
@@ -49425,7 +49425,7 @@
       "type": "text"
     },
     "iId0Y7c8": {
-      "content": "Lectures",
+      "content": "Videos",
       "index": "a2V",
       "parentId": "pRNJXk0a",
       "style": {
@@ -53126,7 +53126,7 @@
       "type": "frame"
     },
     "lYeGZu0s": {
-      "name": "Search · Lecture hits",
+      "name": "Search · Video hits",
       "style": {
         "background": "{color.bg}",
         "color": "{color.ink}",
@@ -62393,7 +62393,7 @@
       "type": "instance"
     },
     "trVV64kS": {
-      "content": "Link this lecture to a work (optional): its segments then show under that work in search.",
+      "content": "Link this video to a work (optional): its segments then show under that work in search.",
       "index": "a0V",
       "parentId": "pBI3dlt4",
       "style": {
@@ -63561,7 +63561,7 @@
     },
     "v1llOuHk": {
       "index": "a0",
-      "name": "Lecture hit",
+      "name": "Video hit",
       "parentId": "6KUTuiFV",
       "style": {
         "border-bottom": "1px solid {color.line}",
@@ -64332,7 +64332,7 @@
     },
     "vjx5ZRmr": {
       "index": "a1",
-      "name": "Lecture hit",
+      "name": "Video hit",
       "parentId": "6KUTuiFV",
       "style": {
         "display": "flex",
@@ -65030,7 +65030,7 @@
       "type": "frame"
     },
     "wYX88u83": {
-      "content": "Transcribing the lecture",
+      "content": "Transcribing the video",
       "index": "a1",
       "parentId": "guHeiTDD",
       "style": {
@@ -68114,7 +68114,7 @@
       "type": "text"
     },
     "zGgeZBsv": {
-      "content": "Long lectures take a few minutes. Pull down to check.",
+      "content": "Long videos take a few minutes. Pull down to check.",
       "index": "a2",
       "parentId": "guHeiTDD",
       "style": {
@@ -68128,7 +68128,7 @@
       "type": "text"
     },
     "zHQ8xn4o": {
-      "content": "No lectures yet",
+      "content": "No videos yet",
       "index": "a1",
       "parentId": "I4h6KVuP",
       "style": {

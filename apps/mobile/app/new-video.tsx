@@ -62,7 +62,7 @@ export default function NewVideoScreen() {
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
-          helper="A lecture up to 4 hours long. A link already in the library opens it instead."
+          helper="A video up to 4 hours long. A link already in the library opens it instead."
           error={mutation.isError ? videoErrorMessage(mutation.error) : null}
           className="mt-2"
         />

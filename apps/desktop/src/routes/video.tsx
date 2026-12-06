@@ -126,10 +126,10 @@ const InProgress = ({ video }: { video: VideoDetail }) => (
     icon={LoaderCircle}
     title={
       video.status === "transcribing"
-        ? "Transcribing the lecture"
+        ? "Transcribing the video"
         : "Splitting the transcript into segments"
     }
-    body="Long lectures take a few minutes. Refresh to check; the transcript appears here when it's ready."
+    body="Long videos take a few minutes. Refresh to check; the transcript appears here when it's ready."
   />
 );
 

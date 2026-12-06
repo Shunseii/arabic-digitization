@@ -427,7 +427,7 @@ const VideoHitRow = ({ hit }: { hit: SegmentHit }) => {
 const VideoHits = ({ hits }: { hits: SegmentHit[] }) => (
   <section className="flex flex-col gap-1 border-b border-line pb-3">
     <p className="px-4 pt-1 text-label font-semibold uppercase tracking-[0.08em] text-ink-3">
-      Lectures
+      Videos
     </p>
     {hits.map((hit) => (
       <VideoHitRow key={hit.id} hit={hit} />
@@ -650,7 +650,7 @@ const Body = () => {
         title="Search"
         sub={
           q && settled
-            ? `${count(hits)} ${hits === 1 ? "match" : "matches"}${videoHits.length > 0 ? ` · ${videoHits.length} in lectures` : ""}`
+            ? `${count(hits)} ${hits === 1 ? "match" : "matches"}${videoHits.length > 0 ? ` · ${videoHits.length} in videos` : ""}`
             : undefined
         }
       >

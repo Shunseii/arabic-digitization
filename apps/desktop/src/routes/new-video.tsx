@@ -80,7 +80,7 @@ export const NewVideoScreen = () => {
             helper={
               mutation.isError
                 ? videoErrorMessage(mutation.error)
-                : "A lecture up to 4 hours long. Transcription costs $0.20 per hour of audio; adding a link already in the library opens it instead."
+                : "A video up to 4 hours long. Transcription costs $0.20 per hour of audio; adding a link already in the library opens it instead."
             }
             autoFocus
           />

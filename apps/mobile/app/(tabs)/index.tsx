@@ -344,7 +344,7 @@ export default function LibraryScreen() {
                 <SearchField
                   value={query}
                   onChangeText={setQuery}
-                  placeholder="Search lectures, channels"
+                  placeholder="Search videos, channels"
                 />
               </View>
             ) : null}

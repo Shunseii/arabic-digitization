@@ -93,8 +93,8 @@ export const VideoShelf = ({
     return (
       <EmptyState
         icon={VideoIcon}
-        title="Add a lecture"
-        body="Paste a YouTube link. The lecture is transcribed into timed segments you can read, search and open at any moment."
+        title="Add a video"
+        body="Paste a YouTube link. The video is transcribed into timed segments you can read, search and open at any moment."
       >
         <Button icon={Plus} onClick={() => navigate("/new-video")}>
           Add video

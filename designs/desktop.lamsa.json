@@ -6417,7 +6417,7 @@
       "type": "frame"
     },
     "626kl6uw": {
-      "content": "38 pages match · 2 in lectures",
+      "content": "38 pages match · 2 in videos",
       "index": "a1",
       "name": "Sub",
       "parentId": "WZC4pfAx",
@@ -10666,7 +10666,7 @@
       "type": "frame"
     },
     "A6PCxX42": {
-      "content": "Add a lecture",
+      "content": "Add a video",
       "index": "a1",
       "name": "Title",
       "parentId": "3ERSVSp5",
@@ -11622,7 +11622,7 @@
       "type": "frame"
     },
     "B056jJRA": {
-      "name": "Search · Lecture hits",
+      "name": "Search · Video hits",
       "style": {
         "background": "{color.bg}",
         "display": "flex",
@@ -18165,7 +18165,7 @@
       "type": "frame"
     },
     "HUrA4Bc0": {
-      "content": "Link this lecture to a work (optional): its segments then show under that work in search.",
+      "content": "Link this video to a work (optional): its segments then show under that work in search.",
       "index": "a2",
       "name": "Helper",
       "parentId": "BWbaANSw",
@@ -18329,7 +18329,7 @@
       "type": "frame"
     },
     "HgrcEykb": {
-      "content": "Lectures",
+      "content": "Videos",
       "index": "a00",
       "name": "Label",
       "parentId": "qZzLkNsq",
@@ -21704,7 +21704,7 @@
       "parentId": "IBYFABDw",
       "props": {
         "helper": true,
-        "helperText": "A lecture up to 4 hours long. Transcription costs $0.20 per hour of audio; adding a link already in the library opens it instead.",
+        "helperText": "A video up to 4 hours long. Transcription costs $0.20 per hour of audio; adding a link already in the library opens it instead.",
         "label": "YouTube link",
         "placeholder": false,
         "rtl": false,
@@ -26525,7 +26525,7 @@
       "type": "icon"
     },
     "PqljWQ00": {
-      "content": "Link this lecture to a work (optional): its segments then show under that work in search.",
+      "content": "Link this video to a work (optional): its segments then show under that work in search.",
       "index": "a2",
       "name": "Helper",
       "parentId": "KQi2wRfb",
@@ -31178,7 +31178,7 @@
       "type": "frame"
     },
     "VDCldRMh": {
-      "content": "Link this lecture to a work (optional): its segments then show under that work in search.",
+      "content": "Link this video to a work (optional): its segments then show under that work in search.",
       "index": "a2",
       "name": "Helper",
       "parentId": "zMOp5vb5",
@@ -35592,7 +35592,7 @@
       "type": "frame"
     },
     "Zs2Iurut": {
-      "content": "Link this lecture to a work (optional): its segments then show under that work in search.",
+      "content": "Link this video to a work (optional): its segments then show under that work in search.",
       "index": "a2",
       "name": "Helper",
       "parentId": "2F3dPTuP",
@@ -38107,7 +38107,7 @@
       "type": "frame"
     },
     "cCSOasX3": {
-      "content": "Transcribing the lecture",
+      "content": "Transcribing the video",
       "index": "a01",
       "name": "Title",
       "parentId": "jMcteRb7",
@@ -39240,7 +39240,7 @@
     },
     "dN7N6nYe": {
       "index": "a01",
-      "name": "Lecture hit",
+      "name": "Video hit",
       "parentId": "qZzLkNsq",
       "style": {
         "border-radius": "{radius.md}",
@@ -41551,7 +41551,7 @@
       "parentId": "rTUtp22B",
       "props": {
         "helper": true,
-        "helperText": "A lecture up to 4 hours long. Transcription costs $0.20 per hour of audio; adding a link already in the library opens it instead.",
+        "helperText": "A video up to 4 hours long. Transcription costs $0.20 per hour of audio; adding a link already in the library opens it instead.",
         "label": "YouTube link",
         "placeholder": false,
         "rtl": false,
@@ -45381,7 +45381,7 @@
       "parentId": "e8CsXIXq",
       "props": {
         "helper": true,
-        "helperText": "A lecture up to 4 hours long. Transcription costs $0.20 per hour of audio; adding a link already in the library opens it instead.",
+        "helperText": "A video up to 4 hours long. Transcription costs $0.20 per hour of audio; adding a link already in the library opens it instead.",
         "label": "YouTube link",
         "placeholder": true,
         "rtl": false,
@@ -45868,7 +45868,7 @@
       "parentId": "eDJNe2DV",
       "props": {
         "label": "Transcription spend",
-        "note": "3 lectures · 2 h 33 m of audio",
+        "note": "3 videos · 2 h 33 m of audio",
         "showNote": true,
         "state": "default",
         "value": "$0.51"
@@ -46514,7 +46514,7 @@
       "type": "frame"
     },
     "klVncUrr": {
-      "content": "Long lectures take a few minutes. Refresh to check; the transcript appears here when it's ready.",
+      "content": "Long videos take a few minutes. Refresh to check; the transcript appears here when it's ready.",
       "index": "a02",
       "name": "Body",
       "parentId": "jMcteRb7",
@@ -51476,7 +51476,7 @@
     },
     "pRBzQr57": {
       "index": "a02",
-      "name": "Lecture hit",
+      "name": "Video hit",
       "parentId": "qZzLkNsq",
       "style": {
         "border-radius": "{radius.md}",
@@ -52626,7 +52626,7 @@
     },
     "qZzLkNsq": {
       "index": "Za",
-      "name": "Lectures",
+      "name": "Videos",
       "parentId": "PangganA",
       "style": {
         "border-bottom": "1px solid {color.line}",
@@ -55216,7 +55216,7 @@
       "type": "instance"
     },
     "tCGL5GLq": {
-      "content": "Paste a YouTube link. The lecture is transcribed into timed segments you can read, search and open at any moment.",
+      "content": "Paste a YouTube link. The video is transcribed into timed segments you can read, search and open at any moment.",
       "index": "a2",
       "name": "Body",
       "parentId": "3ERSVSp5",

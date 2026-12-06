@@ -205,7 +205,7 @@ const Scorecard = ({
       {books.length > 0 && (
         <Card
           title="By book"
-          sub="The costliest books and lectures for each kind of spend."
+          sub="The costliest books and videos for each kind of spend."
         >
           <div className="flex flex-col">
             <div className="flex items-center border-b border-line">

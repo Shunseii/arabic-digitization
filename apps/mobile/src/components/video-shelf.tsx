@@ -62,8 +62,8 @@ export const VideoShelf = ({
       <View className="mt-16">
         <EmptyState
           icon="youtube"
-          title="No lectures yet"
-          body="Add a YouTube link. The lecture is transcribed into timed segments you can read, search and open at any moment."
+          title="No videos yet"
+          body="Add a YouTube link. The video is transcribed into timed segments you can read, search and open at any moment."
           action={<Button label="Add a video" icon="plus" onPress={onAdd} />}
         />
       </View>

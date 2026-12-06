@@ -30,7 +30,7 @@ export const SearchReindex = HttpApiEndpoint.post(
     payload: [
       Schema.Struct({ bookId: Schema.optionalKey(Schema.String) }).annotate({
         description:
-          "Omit for a full atomic rebuild of books and lecture videos (queued); pass bookId to rebuild one book now",
+          "Omit for a full atomic rebuild of books and videos (queued); pass bookId to rebuild one book now",
       }),
       Schema.Null,
     ],

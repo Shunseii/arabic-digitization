@@ -280,7 +280,7 @@ const VideoHits = ({
   return (
     <View className="mb-5 gap-2">
       <T variant="overline" className="text-ink-3">
-        Lectures
+        Videos
       </T>
       <View className="rounded-2xl border border-line bg-surface px-4">
         {hits.map((hit, i) => (

@@ -75,7 +75,7 @@ const ReviewBatch = Schema.Struct({
     description: "Pages whose review has been recorded",
   }),
   segments: Schema.Int.annotate({
-    description: "Lecture video segments in the batch",
+    description: "Video segments in the batch",
   }),
   segments_reviewed: Schema.Int.annotate({
     description: "Segments whose review has been recorded",
@@ -183,7 +183,7 @@ export const Jobs = HttpApiEndpoint.get("jobs", "/api/jobs", {
       in_flight: Schema.Array(ReviewBatch),
       waiting: Schema.Array(WaitingBook),
       waiting_videos: Schema.Array(WaitingVideo).annotate({
-        description: "Lecture videos with segments waiting for a batch",
+        description: "Videos with segments waiting for a batch",
       }),
       recent: Schema.Array(ReviewBatch),
       waiting_capped: Schema.Boolean.annotate({

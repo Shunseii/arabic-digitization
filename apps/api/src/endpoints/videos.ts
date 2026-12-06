@@ -77,7 +77,7 @@ export const VideoCreate = HttpApiEndpoint.post("videoCreate", "/api/videos", {
       examples: ["https://youtu.be/ti0Ovt6M0-k"],
     }),
     work_id: Schema.optionalKey(Schema.NullOr(Schema.String)).annotate({
-      description: "The work this lecture belongs to (optional)",
+      description: "The work this video belongs to (optional)",
     }),
   }),
   success: Schema.Struct({ success: Schema.Boolean, video: Video }).pipe(
@@ -86,7 +86,7 @@ export const VideoCreate = HttpApiEndpoint.post("videoCreate", "/api/videos", {
   error: [NotFound, VideoExists, Unprocessable],
 }).annotate(
   OpenApi.Summary,
-  "Add a YouTube lecture (transcribed in the background)",
+  "Add a YouTube video (transcribed in the background)",
 );
 
 export const videoCreate: EndpointHandler<typeof VideoCreate> = ({ payload }) =>
@@ -223,7 +223,7 @@ export const VideoList = HttpApiEndpoint.get("videoList", "/api/videos", {
     success: Schema.Boolean,
     videos: Schema.Array(Video),
   }),
-}).annotate(OpenApi.Summary, "List lecture videos, newest first");
+}).annotate(OpenApi.Summary, "List videos, newest first");
 
 export const videoList: EndpointHandler<typeof VideoList> = ({ query }) =>
   Effect.gen(function* () {
