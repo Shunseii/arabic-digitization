@@ -269,6 +269,9 @@ export interface ReviewBatchJob {
   pages: number;
   /** Pages whose review has been recorded. */
   reviewed: number;
+  /** Lecture video segments in the batch, and those recorded (0 before videos). */
+  segments?: number;
+  segments_reviewed?: number;
   created_at: number;
   submitted_at: number | null;
   /** When a status check first saw the batch ended. */
@@ -370,6 +373,13 @@ export interface JobsResponse {
       pages: number;
       retrying: number;
     }[];
+    /** Videos with segments waiting for the next batch. */
+    waiting_videos?: {
+      video_id: string;
+      title: string;
+      segments: number;
+      retrying: number;
+    }[];
     /** The last 10 finished batches. */
     recent: ReviewBatchJob[];
   };
@@ -421,7 +431,7 @@ export interface Usage {
   total_cost_usd?: number;
 }
 
-export type SpendKind = "ocr" | "review";
+export type SpendKind = "ocr" | "review" | "transcribe";
 
 /** GET /api/spend */
 export interface SpendResponse {
@@ -437,10 +447,18 @@ export interface SpendResponse {
     cache_read_input_tokens: number;
   })[];
   /** Days with any spend, oldest first. */
-  daily: { day: string; ocr_cost_usd: number; review_cost_usd: number }[];
+  daily: {
+    day: string;
+    ocr_cost_usd: number;
+    review_cost_usd: number;
+    /** Lecture video transcription (ElevenLabs). */
+    transcribe_cost_usd?: number;
+  }[];
   /** The 5 costliest books per kind (empty when filtered to one book). */
   top_books: {
     kind: SpendKind;
+    /** "video": book_id is a lecture video's id. */
+    type?: "book" | "video";
     book_id: string;
     title: string | null;
     cost_usd: number;
@@ -570,25 +588,40 @@ const ago = (ms: number): string => {
   return `${Math.round(hours / 24)} d ago`;
 };
 
-const wordsChanged = (file: FileStatus): string =>
-  file.review_words_added == null || file.review_words_removed == null
-    ? ""
-    : file.review_words_added === 0 && file.review_words_removed === 0
-      ? " · no changes"
-      : ` · +${file.review_words_added} −${file.review_words_removed} words`;
+/** The review fields a page (FileStatus) and a video segment share. */
+export type ReviewFields = Pick<
+  FileStatus,
+  | "review_queue"
+  | "review_status"
+  | "reviewed_at"
+  | "review_words_added"
+  | "review_words_removed"
+>;
 
-export const pageReviewState = (
-  file: FileStatus,
-  now: number,
-): PageReviewState | null => {
-  if (file.review_queue === "in_review") {
+const wordsChanged = (item: ReviewFields): string =>
+  item.review_words_added == null || item.review_words_removed == null
+    ? ""
+    : item.review_words_added === 0 && item.review_words_removed === 0
+      ? " · no changes"
+      : ` · +${item.review_words_added} −${item.review_words_removed} words`;
+
+export const reviewStateOf = ({
+  item,
+  now,
+  noun,
+}: {
+  item: ReviewFields;
+  now: number;
+  noun: "page" | "segment";
+}): PageReviewState | null => {
+  if (item.review_queue === "in_review") {
     return {
       kind: "in_review",
       label: "In review",
-      detail: "Opus is reviewing this page",
+      detail: `Opus is reviewing this ${noun}`,
     };
   }
-  if (file.review_queue === "pending") {
+  if (item.review_queue === "pending") {
     const at = new Date(nextReviewRunAt(now)).toLocaleTimeString(undefined, {
       hour: "numeric",
       minute: "2-digit",
@@ -600,31 +633,36 @@ export const pageReviewState = (
     };
   }
   const lastFailed =
-    file.review_status != null &&
-    file.review_status !== "applied" &&
-    file.review_status !== "no_changes";
-  if (file.reviewed_at != null) {
+    item.review_status != null &&
+    item.review_status !== "applied" &&
+    item.review_status !== "no_changes";
+  if (item.reviewed_at != null) {
     return {
       kind: "reviewed",
       label: "Reviewed",
-      detail: `Reviewed ${ago(now - file.reviewed_at)}${wordsChanged(file)}${
+      detail: `Reviewed ${ago(now - item.reviewed_at)}${wordsChanged(item)}${
         lastFailed ? " · a later try failed" : ""
       }`,
     };
   }
-  if (file.review_status == null) return null;
-  if (SKIPPED.has(file.review_status)) {
+  if (item.review_status == null) return null;
+  if (SKIPPED.has(item.review_status)) {
     return {
       kind: "skipped",
       label: "Not reviewed",
       detail:
-        file.review_status === "skipped_hand_edited"
-          ? "Not reviewed: the page was edited by hand"
+        item.review_status === "skipped_hand_edited"
+          ? `Not reviewed: the ${noun} was edited by hand`
           : "Not reviewed",
     };
   }
   return { kind: "failed", label: "Review failed", detail: "Review failed" };
 };
+
+export const pageReviewState = (
+  file: FileStatus,
+  now: number,
+): PageReviewState | null => reviewStateOf({ item: file, now, noun: "page" });
 
 /** One file in a bulk export: metadata + transcribed text (null if none yet). */
 export interface ExportFile {
@@ -876,3 +914,266 @@ export interface HighlightResponse {
   text: string;
   spans: HighlightSpan[];
 }
+
+// ---- lecture videos ------------------------------------------------------------
+//
+// YouTube lectures transcribed into timed segments (GET /llms.txt, "Lecture
+// videos"). Times are epoch ms (created_at, ...) or ms from the start of the
+// video (start_ms, end_ms, word_times).
+
+export type VideoStatus = "transcribing" | "processing" | "done" | "failed";
+
+export interface Video {
+  id: string;
+  youtube_id: string;
+  url: string;
+  title: string;
+  channel: string | null;
+  duration_ms: number;
+  published_at: number | null;
+  status: VideoStatus;
+  /** Why it failed (status failed). */
+  error: string | null;
+  work_id: string | null;
+  segment_count: number;
+  word_count: number;
+  /** Opus review on (the default). */
+  review_enabled: boolean;
+  transcribe_cost_usd: number | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface VideoChapter {
+  start_ms: number;
+  title: string;
+}
+
+export interface VideoDetail extends Video {
+  chapters: VideoChapter[] | null;
+}
+
+/**
+ * One transcript segment. Its id never changes and its boundaries are never
+ * recomputed, through hand edits and reviews.
+ */
+export interface SegmentSummary {
+  id: string;
+  /** Position in the video, from 0. */
+  idx: number;
+  start_ms: number;
+  end_ms: number;
+  chapter_idx: number | null;
+  speaker: string | null;
+  text: string;
+  text_edited_at: number | null;
+  review_status: PageReviewStatus | null;
+  reviewed_at: number | null;
+  review_words_added: number | null;
+  review_words_removed: number | null;
+  review_cost_usd: number | null;
+  updated_at: number;
+}
+
+export interface Segment extends SegmentSummary {
+  /** [start0, end0, start1, end1, ...]: word i of the text is pair i. */
+  word_times: number[];
+  /** Indexes of words the speech model was unsure of. */
+  uncertain: number[];
+}
+
+export interface QueuedSegment {
+  segment_id: string;
+  in_review: boolean;
+}
+
+export interface VideoCreateBody {
+  url: string;
+  work_id?: string | null;
+}
+
+export interface VideoUpdateBody {
+  title?: string;
+  work_id?: string | null;
+  review_enabled?: boolean;
+}
+
+export interface CreateVideoResponse {
+  success: true;
+  video: Video;
+}
+
+/** 409 body of POST /api/videos. */
+export interface VideoExistsResponse {
+  success: false;
+  error: string;
+  video_id: string;
+}
+
+export interface ListVideosResponse {
+  success: true;
+  videos: Video[];
+}
+
+export interface FetchVideoResponse {
+  success: true;
+  video: VideoDetail;
+  segments: SegmentSummary[];
+  review_queue: QueuedSegment[];
+}
+
+export interface UpdateVideoResponse {
+  success: true;
+  video: Video;
+}
+
+export interface DeleteVideoResponse {
+  success: true;
+  segments_deleted: number;
+}
+
+export interface RetryVideoResponse {
+  success: true;
+  video: Video;
+}
+
+export interface QueueVideoReviewResponse {
+  success: true;
+  queued: number;
+  skipped_hand_edited: number;
+  already_queued: number;
+}
+
+export interface ListSegmentsResponse {
+  success: true;
+  segments: Segment[];
+  next_from: number | null;
+}
+
+export interface FetchSegmentResponse {
+  success: true;
+  segment: Segment;
+}
+
+export interface EditSegmentTextResponse {
+  success: true;
+  changed: boolean;
+  revision_id: number | null;
+  segment: Segment;
+}
+
+export interface SegmentRevision {
+  id: number;
+  change: "edit" | "review";
+  model: string | null;
+  note: string | null;
+  created_at: number;
+}
+
+export interface SegmentHistoryResponse {
+  success: true;
+  segment_id: string;
+  text_edited_at: number | null;
+  revisions: SegmentRevision[];
+}
+
+/** "4:05", "23:14", "1:02:03". */
+export const formatTimestamp = (ms: number): string => {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = String(total % 60).padStart(2, "0");
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}`
+    : `${minutes}:${seconds}`;
+};
+
+/** A link that opens the video at `ms` (whole seconds, as YouTube takes them). */
+export const youtubeAt = ({
+  youtubeId,
+  ms,
+}: {
+  youtubeId: string;
+  ms: number;
+}): string =>
+  `https://youtu.be/${youtubeId}?t=${Math.max(0, Math.floor(ms / 1000))}`;
+
+export const VIDEO_STATUS_LABEL: Record<VideoStatus, string> = {
+  transcribing: "Transcribing",
+  processing: "Processing",
+  done: "Ready",
+  failed: "Failed",
+};
+
+/** A segment's review badge, as pageReviewState for pages. */
+export const segmentReviewState = ({
+  segment,
+  queue,
+  now,
+}: {
+  segment: SegmentSummary;
+  queue: ReadonlyMap<string, boolean>;
+  now: number;
+}): PageReviewState | null => {
+  const inReview = queue.get(segment.id);
+  const reviewQueue: ReviewQueueState | null =
+    inReview === undefined ? null : inReview ? "in_review" : "pending";
+  return reviewStateOf({
+    item: { ...segment, review_queue: reviewQueue },
+    now,
+    noun: "segment",
+  });
+};
+
+// ---- search -------------------------------------------------------------------
+
+/** The Meilisearch index of lecture segments (pages are in "books"). */
+export const SEGMENT_INDEX = "segments";
+
+export interface SegmentHit {
+  /** Chunk id; unique per result. */
+  id: string;
+  segment_id: string;
+  segment_idx: number;
+  video_id: string;
+  youtube_id: string;
+  start_ms: number;
+  video_title: string;
+  work_name: string | null;
+  /** The matched chunk, and the whole segment. */
+  text: string;
+  segment_text: string;
+  _formatted?: { text?: string };
+}
+
+/**
+ * The body of POST /indexes/segments/search: the same hybrid search the apps
+ * run on pages. Sent as its own request so a read key without access to
+ * `segments` only loses the video hits, never the page results.
+ */
+export const segmentSearchBody = ({
+  query,
+  limit,
+}: {
+  query: string;
+  limit: number;
+}) => ({
+  q: query,
+  limit,
+  hybrid: { embedder: "cfbge", semanticRatio: 0.5 },
+  rankingScoreThreshold: 0.5,
+  attributesToCrop: ["text"],
+  cropLength: 40,
+  attributesToRetrieve: [
+    "id",
+    "segment_id",
+    "segment_idx",
+    "video_id",
+    "youtube_id",
+    "start_ms",
+    "video_title",
+    "work_name",
+    "text",
+    "segment_text",
+  ],
+});
