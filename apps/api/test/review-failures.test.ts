@@ -21,7 +21,7 @@ import {
 import { reviewCustomId } from "../src/review/message";
 import {
   claimPages,
-  dispatchApplies,
+  planApplies,
   preparePart,
   releaseClaims,
   storeResults,
@@ -199,9 +199,11 @@ async function dispatch(world: TestWorld, lines: string[]) {
     storeResults({ instanceId: "review-1", batchId, parts: 1 }),
   );
   await run(world, releaseClaims({ instanceId: "review-1", retry: false }));
-  await run(
-    world,
-    dispatchApplies({ instanceId: "review-1", batchId, parts: 1 }),
+  world.sent.push(
+    ...(await run(
+      world,
+      planApplies({ instanceId: "review-1", batchId, parts: 1 }),
+    )),
   );
   return stored;
 }

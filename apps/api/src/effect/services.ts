@@ -10,7 +10,6 @@ import {
 } from "../lib/meili";
 import { indexPageOrThrow } from "../lib/pageText";
 import { signScanUrl } from "../lib/scanUrl";
-import type { ReviewApplyMessage } from "../review/message";
 import { makeVideoSources, type VideoSourcesShape } from "../videos/sources";
 import {
   BadResponse,
@@ -661,34 +660,6 @@ export function makeFailureNotes(kv: KVNamespace): FailureNotesShape {
   };
 }
 
-// Hands each reviewed page to the OCR queue's consumer, which applies it.
-export interface ReviewQueueShape {
-  readonly send: (
-    messages: readonly ReviewApplyMessage[],
-  ) => Effect.Effect<void, StorageError>;
-}
-
-export class ReviewQueue extends Context.Service<
-  ReviewQueue,
-  ReviewQueueShape
->()("app/ReviewQueue") {}
-
-// Cloudflare Queues take at most 100 messages per sendBatch.
-const QUEUE_BATCH_MAX = 100;
-
-export function makeReviewQueue(queue: Queue): ReviewQueueShape {
-  return {
-    send: (messages) =>
-      storage("Queue send", async () => {
-        for (let i = 0; i < messages.length; i += QUEUE_BATCH_MAX) {
-          await queue.sendBatch(
-            messages.slice(i, i + QUEUE_BATCH_MAX).map((body) => ({ body })),
-          );
-        }
-      }),
-  };
-}
-
 // ---- Clock and search index ------------------------------------------------
 
 export interface WallClockShape {
@@ -809,7 +780,6 @@ export type AppServices =
   | Ollama
   | AnthropicGateway
   | AnthropicBatches
-  | ReviewQueue
   | ReviewInstances
   | FailureNotes
   | WallClock
@@ -825,7 +795,6 @@ export function liveLayer(env: Env): Layer.Layer<AppServices> {
     Layer.succeed(Ollama, makeOllama(env)),
     Layer.succeed(AnthropicGateway, makeAnthropicGateway(env)),
     Layer.succeed(AnthropicBatches, makeAnthropicBatches(env)),
-    Layer.succeed(ReviewQueue, makeReviewQueue(env.OCR_Q)),
     Layer.succeed(ReviewInstances, makeReviewInstances(env.REVIEW_WORKFLOW)),
     Layer.succeed(FailureNotes, makeFailureNotes(env.HIGHLIGHT_CACHE)),
     Layer.succeed(WallClock, systemClock),

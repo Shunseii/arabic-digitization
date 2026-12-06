@@ -36,18 +36,21 @@ export function nextWaitMs({
 }
 
 // Steps a review Workflow instance uses, counting sleeps: select, one
-// prepare per chunk, submit; a sleep and a check per poll; then
-// results, release, dispatch and finalize, or one release step on timeout.
+// prepare per chunk, submit; a sleep and a check per poll; then results,
+// release, plan, one step per apply chunk and finalize, or one release step
+// on timeout.
 export function workflowSteps({
   parts,
   checks,
   ended,
+  applySteps = 0,
 }: {
   parts: number;
   checks: number;
   ended: boolean;
+  applySteps?: number;
 }): number {
-  return 1 + parts + 1 + 2 * checks + (ended ? 4 : 1);
+  return 1 + parts + 1 + 2 * checks + (ended ? 4 + applySteps : 1);
 }
 
 // The part of WorkflowStep the loop uses.

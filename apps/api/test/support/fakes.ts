@@ -24,7 +24,6 @@ import {
   PageIndexer,
   type ProviderRequest,
   ReviewInstances,
-  ReviewQueue,
   ScanLinks,
   SegmentSearch,
   type SqlValue,
@@ -60,32 +59,44 @@ export interface DatabaseFaults {
 const d1Failure = (operation: string) =>
   new StorageError({ operation, detail: "D1_ERROR: injected failure" });
 
+// D1 round trips made through a fake database (a batch counts once, as D1's
+// per-invocation query limit counts it).
+export interface QueryCounter {
+  queries: number;
+}
+
 export function sqliteDatabase(
   sqlite: DatabaseSync,
   faults: DatabaseFaults = { batch: false, run: () => false },
+  counter: QueryCounter = { queries: 0 },
 ): DatabaseShape {
   const run = (query: Statement) =>
     sqlite.prepare(query.sql).run(...bind(query.params));
+  const counted = <A>(f: () => A) =>
+    Effect.sync(() => {
+      counter.queries += 1;
+      return f();
+    });
   return {
     first: <T>(query: Statement) =>
-      Effect.sync(
+      counted(
         () =>
           (sqlite.prepare(query.sql).get(...bind(query.params)) as
             | T
             | undefined) ?? null,
       ),
     all: <T>(query: Statement) =>
-      Effect.sync(
+      counted(
         () => sqlite.prepare(query.sql).all(...bind(query.params)) as T[],
       ),
     run: (query) =>
       faults.run(query.sql)
         ? Effect.fail(d1Failure("D1 query"))
-        : Effect.sync(() => ({ changes: Number(run(query).changes) })),
+        : counted(() => ({ changes: Number(run(query).changes) })),
     batch: (queries) =>
       faults.batch
         ? Effect.fail(d1Failure("D1 batch"))
-        : Effect.sync(() => {
+        : counted(() => {
             sqlite.exec("BEGIN");
             try {
               for (const query of queries) run(query);
@@ -340,6 +351,7 @@ export interface TestWorld {
   sent: ReviewApplyMessage[];
   scanLinkTtls: number[];
   faults: DatabaseFaults;
+  queries: QueryCounter;
   videoSources: FakeVideoSources;
   segmentSearch: FakeSegmentSearch;
   layer: Layer.Layer<AppServices>;
@@ -358,6 +370,7 @@ export function makeWorld({
   const claudeProvider = new ScriptedProvider(claude);
   const indexed: { fileId: string; text: string }[] = [];
   const faults: DatabaseFaults = { batch: false, run: () => false };
+  const queries: QueryCounter = { queries: 0 };
   const clock = steppingClock();
   const batches = new FakeBatches(clock);
   const sent: ReviewApplyMessage[] = [];
@@ -369,7 +382,7 @@ export function makeWorld({
   const layer = Layer.mergeAll(
     Layer.succeed(VideoSources, videoSources.service),
     Layer.succeed(SegmentSearch, segmentSearch.service),
-    Layer.succeed(Database, sqliteDatabase(sqlite, faults)),
+    Layer.succeed(Database, sqliteDatabase(sqlite, faults, queries)),
     Layer.succeed(Bucket, bucket.service),
     Layer.succeed(Ollama, { chat: inklingProvider.call }),
     Layer.succeed(AnthropicGateway, { messages: claudeProvider.call }),
@@ -384,12 +397,6 @@ export function makeWorld({
     Layer.succeed(ReviewInstances, {
       status: (instanceId: string) =>
         Effect.sync(() => instanceStatuses.get(instanceId) ?? null),
-    }),
-    Layer.succeed(ReviewQueue, {
-      send: (messages: readonly ReviewApplyMessage[]) =>
-        Effect.sync(() => {
-          sent.push(...messages);
-        }),
     }),
     Layer.succeed(WallClock, clock),
     Layer.succeed(PageIndexer, {
@@ -424,6 +431,7 @@ export function makeWorld({
     sent,
     scanLinkTtls,
     faults,
+    queries,
     videoSources,
     segmentSearch,
     layer,

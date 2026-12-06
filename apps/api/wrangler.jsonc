@@ -72,7 +72,8 @@
   },
   // Opus review (src/review/): one Workflow instance per Message Batch. It
   // claims pending pages, submits the batch, sleeps between status checks,
-  // stores the results in R2 and hands each page to the OCR queue to apply.
+  // stores the results in R2 and applies them in its own steps (no queue
+  // messages: they count against the Free plan's 10,000 operations a day).
   // The cron only starts an instance when pages are waiting.
   "workflows": [
     {

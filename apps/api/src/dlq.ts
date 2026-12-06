@@ -17,7 +17,7 @@ import {
   WallClock,
 } from "./effect/services";
 import type { QueueMessage } from "./queue";
-import { isReviewApply } from "./review/message";
+import { isReviewApply, type ReviewApplyMessage } from "./review/message";
 
 export type FailedKind = "ocr" | "review_apply" | "reindex";
 
@@ -111,6 +111,39 @@ function recordStatement({
     }
     return null;
   });
+}
+
+// A page or segment review the Workflow gave up applying, recorded like a
+// dead review_apply message unless its review was recorded after all.
+export function failedReviewApply({
+  body,
+  error,
+  at,
+}: {
+  body: ReviewApplyMessage;
+  error: string;
+  at: number;
+}): Statement {
+  const recorded =
+    body.target === "segment"
+      ? "SELECT 1 FROM segment_reviews WHERE segment_id = ? AND batch_id = ?"
+      : "SELECT 1 FROM page_reviews WHERE file_id = ? AND batch_id = ?";
+  return statement(
+    `INSERT INTO failed_messages (kind, file_id, book_id, ref, last_error, attempts, first_failed_at, last_failed_at)
+     SELECT 'review_apply', ?, ?, ?, ?, ?, ?, ?
+      WHERE NOT EXISTS (${recorded}) ${UPSERT}`,
+    [
+      body.fileId,
+      body.bookId,
+      body.batchId,
+      error.slice(0, ERROR_MAX),
+      OCR_QUEUE_MAX_RETRIES + 1,
+      at,
+      at,
+      body.fileId,
+      body.batchId,
+    ],
+  );
 }
 
 // Record a batch of dead messages in one D1 round trip. Fails (typed) only if

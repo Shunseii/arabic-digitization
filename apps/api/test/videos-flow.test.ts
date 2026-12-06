@@ -11,9 +11,13 @@ import { REVIEW_MODEL } from "../src/lib/cost";
 import { applySegmentReview } from "../src/review/applySegment";
 import { type ReviewApplyMessage, reviewCustomId } from "../src/review/message";
 import {
+  APPLY_CHUNK,
+  applyChunk,
+  applyChunks,
   claimItems,
-  dispatchApplies,
+  planApplies,
   prepareSegmentPart,
+  recordUnapplied,
   releaseClaims,
   storeResults,
   submitBatch,
@@ -369,9 +373,11 @@ async function reviewSegments({
   );
   await run(world, storeResults({ instanceId: INSTANCE, batchId, parts: 1 }));
   await run(world, releaseClaims({ instanceId: INSTANCE, retry: false }));
-  await run(
-    world,
-    dispatchApplies({ instanceId: INSTANCE, batchId, parts: 1 }),
+  world.sent.push(
+    ...(await run(
+      world,
+      planApplies({ instanceId: INSTANCE, batchId, parts: 1 }),
+    )),
   );
   return { world, messages: world.sent };
 }
@@ -562,5 +568,110 @@ describe("segment review", () => {
     expect(
       queued.every((q) => q.attempts === 1 && q.instance_id === null),
     ).toBe(true);
+  });
+});
+
+describe("segment review apply steps", () => {
+  it("applies a chunk of segments within a Free plan step's budget", async () => {
+    const { world, messages } = await reviewSegments({
+      answer: (s) =>
+        succeeded({
+          segmentId: s.id,
+          text: `<transcript>${fixWord(s.text)}</transcript>`,
+        }),
+    });
+    const chunks = applyChunks(messages);
+    expect(chunks.flat()).toEqual(messages);
+    expect(chunks.every((c) => c.length <= APPLY_CHUNK.segment)).toBe(true);
+
+    let worst = { queries: 0, ms: 0 };
+    for (const chunk of chunks) {
+      world.queries.queries = 0;
+      const started = performance.now();
+      expect(await run(world, applyChunk(chunk))).toBe(chunk.length);
+      const ms = performance.now() - started;
+      worst = {
+        queries: Math.max(worst.queries, world.queries.queries / chunk.length),
+        ms: Math.max(worst.ms, ms / chunk.length),
+      };
+    }
+    console.log(
+      `segment apply: ${worst.queries} D1 queries and ${worst.ms.toFixed(2)} ms (Node, fake I/O) per segment`,
+    );
+    expect(APPLY_CHUNK.segment * worst.queries).toBeLessThanOrEqual(50);
+    expect(reviewRows(world).every((r) => r.status === "applied")).toBe(true);
+  });
+
+  it("retries a chunk from the item that failed without applying the earlier ones twice", async () => {
+    const { world, messages } = await reviewSegments({
+      answer: (s) =>
+        succeeded({
+          segmentId: s.id,
+          text: `<transcript>${fixWord(s.text)}</transcript>`,
+        }),
+    });
+    const [chunk] = applyChunks(messages);
+    if (!chunk || chunk.length < 3) throw new Error("chunk too small");
+    // The second item's write fails once (D1 unreachable).
+    let batches = 0;
+    Object.defineProperty(world.faults, "batch", {
+      get: () => {
+        batches += 1;
+        return batches === 2;
+      },
+    });
+    const recorded = () =>
+      reviewRows(world).filter((r) =>
+        chunk.some((i) => i.fileId === r.segment_id),
+      ).length;
+    await expect(run(world, applyChunk(chunk))).rejects.toThrow();
+    expect(recorded()).toBe(1);
+    // The step's retry: the first item reads as recorded and is skipped.
+    expect(await run(world, applyChunk(chunk))).toBe(chunk.length - 1);
+    expect(recorded()).toBe(chunk.length);
+    expect(
+      world.sqlite
+        .prepare("SELECT calls FROM spend_daily WHERE kind = 'review'")
+        .get(),
+    ).toEqual({ calls: chunk.length });
+  });
+
+  it("records a chunk it gave up on without queueing it for review again", async () => {
+    const { world, messages } = await reviewSegments({
+      answer: (s) =>
+        succeeded({
+          segmentId: s.id,
+          text: `<transcript>${fixWord(s.text)}</transcript>`,
+        }),
+    });
+    const [chunk] = applyChunks(messages);
+    if (!chunk) throw new Error("no chunk");
+    const [first] = chunk;
+    if (!first) throw new Error("empty chunk");
+    await run(world, applyChunk([first]));
+    await run(
+      world,
+      recordUnapplied({ messages: chunk, error: "Error: D1 unreachable" }),
+    );
+    const failed = world.sqlite
+      .prepare(
+        "SELECT file_id, kind, last_error FROM failed_messages ORDER BY file_id",
+      )
+      .all() as { file_id: string; kind: string; last_error: string }[];
+    // The applied item isn't recorded; the rest are, with the error.
+    expect(failed.map((f) => f.file_id).sort()).toEqual(
+      chunk
+        .slice(1)
+        .map((m) => m.fileId)
+        .sort(),
+    );
+    expect(failed.every((f) => f.kind === "review_apply")).toBe(true);
+    expect(failed[0]?.last_error).toBe("Error: D1 unreachable");
+    // Nothing goes back to the review queue: the results are already paid for.
+    expect(
+      world.sqlite
+        .prepare("SELECT COUNT(*) AS n FROM segment_review_queue")
+        .get(),
+    ).toEqual({ n: 0 });
   });
 });

@@ -13,8 +13,8 @@ import { type ReviewApplyMessage, reviewCustomId } from "../src/review/message";
 import {
   abandonForeignBatch,
   claimPages,
-  dispatchApplies,
   FOREIGN_BATCH,
+  planApplies,
   preparePart,
   releaseClaims,
   resultsAreOwn,
@@ -121,7 +121,9 @@ async function dispatchedMessage(
   );
   await run(world, storeResults({ instanceId, batchId, parts: 1 }));
   await run(world, releaseClaims({ instanceId, retry: false }));
-  await run(world, dispatchApplies({ instanceId, batchId, parts: 1 }));
+  world.sent.push(
+    ...(await run(world, planApplies({ instanceId, batchId, parts: 1 }))),
+  );
   const [message] = world.sent;
   if (!message) throw new Error("no message");
   return message;
@@ -372,13 +374,15 @@ describe("apply", () => {
     seedReviewBook(world, ["file-a"]);
     const message = await dispatchedMessage(world);
     await run(world, applyReview(message));
-    await run(
-      world,
-      dispatchApplies({
-        instanceId: "review-1",
-        batchId: message.batchId,
-        parts: 1,
-      }),
+    world.sent.push(
+      ...(await run(
+        world,
+        planApplies({
+          instanceId: "review-1",
+          batchId: message.batchId,
+          parts: 1,
+        }),
+      )),
     );
     expect(world.sent).toHaveLength(2);
     expect(
@@ -535,9 +539,11 @@ describe("on-demand reviews", () => {
       storeResults({ instanceId: "review-1", batchId, parts: 1 }),
     );
     await run(world, releaseClaims({ instanceId: "review-1", retry: false }));
-    await run(
-      world,
-      dispatchApplies({ instanceId: "review-1", batchId, parts: 1 }),
+    world.sent.push(
+      ...(await run(
+        world,
+        planApplies({ instanceId: "review-1", batchId, parts: 1 }),
+      )),
     );
     const [message] = world.sent;
     if (!message) throw new Error("no message");

@@ -3,18 +3,20 @@
 //
 // Each step makes one or two service calls and returns only ids, keys and
 // counts. Every step is safe to retry: claims are by instance id, R2 objects
-// are written under fixed keys, and the queue consumer ignores a page it has
-// already recorded.
+// are written under fixed keys, and applying a review skips a page or
+// segment it has already recorded.
 
 import { Effect } from "effect";
+import { failedReviewApply } from "../dlq";
 import type { StorageError } from "../effect/errors";
 import {
   AnthropicBatches,
   type BatchCounts,
   Bucket,
   Database,
-  ReviewQueue,
+  type PageIndexer,
   ScanLinks,
+  type SegmentSearch,
   statement,
   type TransportError,
   WallClock,
@@ -22,6 +24,8 @@ import {
 import { REVIEW_MODEL } from "../lib/cost";
 import { sha256Hex } from "../lib/ocrRuns";
 import { parseStoredIndexes, splitWords } from "../videos/align";
+import { applyReview } from "./apply";
+import { applySegmentReview } from "./applySegment";
 import {
   DEFAULT_REVIEW_EFFORT,
   isValidCustomId,
@@ -852,9 +856,12 @@ export function indexResultLines(bytes: Uint8Array): ResultLine[] {
   return lines;
 }
 
-// Send one review_apply message per page that was in the batch. The queue
-// consumer applies each one (review/apply.ts).
-export function dispatchApplies({
+// What to apply for each page and segment in the batch: its line in the
+// stored results and what it was sent with. The Workflow applies them in
+// steps (applyChunk) instead of a queue message each: on the Free plan a
+// message costs 3 of the day's 10,000 queue operations, and a 400-item batch
+// sent one per item used 1,200 of them.
+export function planApplies({
   instanceId,
   batchId,
   parts,
@@ -862,10 +869,9 @@ export function dispatchApplies({
   instanceId: string;
   batchId: string;
   parts: number;
-}): Effect.Effect<number, StorageError, Bucket | ReviewQueue> {
+}): Effect.Effect<ReviewApplyMessage[], StorageError, Bucket> {
   return Effect.gen(function* () {
     const bucket = yield* Bucket;
-    const queue = yield* ReviewQueue;
     const keys = reviewKeys(instanceId);
 
     const results = yield* bucket.getBytes(keys.results);
@@ -875,7 +881,7 @@ export function dispatchApplies({
         { offset: line.offset, length: line.length },
       ]),
     );
-    const messages = (yield* readManifest({ instanceId, parts })).map(
+    return (yield* readManifest({ instanceId, parts })).map(
       (entry): ReviewApplyMessage => {
         const customId = reviewCustomId({ instanceId, fileId: entry.fileId });
         return {
@@ -894,8 +900,72 @@ export function dispatchApplies({
         };
       },
     );
-    yield* queue.send(messages);
-    return messages.length;
+  });
+}
+
+// Items applied per Workflow step, sized so a step stays well inside the
+// Free plan's 10 ms of CPU and 50 D1 queries (a D1 batch counts once). Measured
+// on fakes in Node (review.test.ts, videos-flow.test.ts): a full page takes 3
+// queries and about 0.8 ms, a segment 5 queries and about 1.5 ms; each also
+// makes one search-index call. A 100-page, 300-segment batch takes 13 + 75
+// apply steps of the Workflow's 1,024.
+export const APPLY_CHUNK = { page: 8, segment: 4 } as const;
+
+// The plan in step-sized chunks of one kind each, pages first.
+export function applyChunks(
+  messages: readonly ReviewApplyMessage[],
+): ReviewApplyMessage[][] {
+  const chunks: ReviewApplyMessage[][] = [];
+  for (const target of ["page", "segment"] as const) {
+    const items = messages.filter(
+      (m) => (m.target === "segment" ? "segment" : "page") === target,
+    );
+    for (let i = 0; i < items.length; i += APPLY_CHUNK[target]) {
+      chunks.push(items.slice(i, i + APPLY_CHUNK[target]));
+    }
+  }
+  return chunks;
+}
+
+// Apply one chunk, in order. A failure fails the step; its retry skips the
+// items already recorded (one read each) and carries on from there.
+export function applyChunk(
+  messages: readonly ReviewApplyMessage[],
+): Effect.Effect<
+  number,
+  StorageError,
+  Database | Bucket | PageIndexer | SegmentSearch | WallClock
+> {
+  return Effect.gen(function* () {
+    let applied = 0;
+    for (const message of messages) {
+      const status =
+        message.target === "segment"
+          ? yield* applySegmentReview(message)
+          : yield* applyReview(message);
+      if (status !== "duplicate") applied += 1;
+    }
+    return applied;
+  });
+}
+
+// A chunk whose step ran out of retries: record each item it didn't apply
+// under Activity's "Gave up". The items are not queued for review again; the
+// batch's results stay in R2, already paid for.
+export function recordUnapplied({
+  messages,
+  error,
+}: {
+  messages: readonly ReviewApplyMessage[];
+  error: string;
+}): Effect.Effect<void, StorageError, Database | WallClock> {
+  return Effect.gen(function* () {
+    const db = yield* Database;
+    const clock = yield* WallClock;
+    const at = clock.now();
+    yield* db.batch(
+      messages.map((body) => failedReviewApply({ body, error, at })),
+    );
   });
 }
 

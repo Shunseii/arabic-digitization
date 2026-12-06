@@ -14,12 +14,15 @@ import { type ReviewApplyMessage, reviewCustomId } from "../src/review/message";
 import { workflowSteps } from "../src/review/poll";
 import { REVIEW_MAX_TOKENS } from "../src/review/prompt";
 import {
+  APPLY_CHUNK,
+  applyChunk,
+  applyChunks,
   type BatchCheck,
   checkBatch,
   claimPages,
-  dispatchApplies,
   finalizeBatch,
   indexResultLines,
+  planApplies,
   preparePart,
   REVIEW_SCAN_LINK_TTL_SECONDS,
   recordBatch,
@@ -325,7 +328,9 @@ async function reviewThroughDispatch({
   );
   await run(world, storeResults({ instanceId, batchId, parts: 1 }));
   await run(world, releaseClaims({ instanceId, retry: false }));
-  await run(world, dispatchApplies({ instanceId, batchId, parts: 1 }));
+  world.sent.push(
+    ...(await run(world, planApplies({ instanceId, batchId, parts: 1 }))),
+  );
   return world.sent;
 }
 
@@ -950,5 +955,62 @@ describe("review opt-in", () => {
       ),
     ).toEqual({ pages: 0, dropped: 1 });
     expect(queueRows(world)).toEqual([]);
+  });
+});
+
+describe("page review apply steps", () => {
+  it("applies a chunk of full pages within a Free plan step's budget", async () => {
+    const world = makeWorld();
+    seedBook(world);
+    // A full page: about 300 words, as a scanned book page has.
+    const longPage = `${PAGE}\n\n${Array.from({ length: 30 }, (_, i) => `فصل ${i}: قال المصنف رحمه الله تعالى في بيان أحكام المياه والطهارة`).join("\n")}`;
+    const fileIds = Array.from({ length: 12 }, (_, i) => `file-${i}`);
+    for (const fileId of fileIds) {
+      seedDonePage({ world, fileId, text: longPage });
+    }
+    world.sqlite.exec(
+      `INSERT INTO review_queue (file_id, book_id, queued_at) VALUES ${fileIds
+        .map((id, i) => `('${id}', '${BOOK_ID}', ${i + 1})`)
+        .join(", ")}`,
+    );
+    const messages = await reviewThroughDispatch({
+      world,
+      resultLines: (claimed) =>
+        claimed.map((fileId) =>
+          succeededLine({
+            fileId,
+            text: longPage.replace("الماء طهور", "الماءُ طَهورٌ"),
+          }),
+        ),
+    });
+    const chunks = applyChunks(messages);
+    expect(chunks.every((c) => c.length <= APPLY_CHUNK.page)).toBe(true);
+
+    let worst = { queries: 0, ms: 0 };
+    for (const chunk of chunks) {
+      world.queries.queries = 0;
+      const started = performance.now();
+      expect(await run(world, applyChunk(chunk))).toBe(chunk.length);
+      const ms = performance.now() - started;
+      worst = {
+        queries: Math.max(worst.queries, world.queries.queries / chunk.length),
+        ms: Math.max(worst.ms, ms / chunk.length),
+      };
+    }
+    console.log(
+      `page apply: ${worst.queries} D1 queries and ${worst.ms.toFixed(2)} ms (Node, fake I/O) per page`,
+    );
+    expect(APPLY_CHUNK.page * worst.queries).toBeLessThanOrEqual(50);
+    const statuses = world.sqlite
+      .prepare("SELECT status FROM page_reviews")
+      .all() as { status: string }[];
+    expect(statuses).toHaveLength(fileIds.length);
+    expect(statuses.every((r) => r.status === "applied")).toBe(true);
+  });
+
+  it("counts the apply chunks in the Workflow's steps", () => {
+    expect(
+      workflowSteps({ parts: 1, checks: 4, ended: true, applySteps: 3 }),
+    ).toBe(workflowSteps({ parts: 1, checks: 4, ended: true }) + 3);
   });
 });

@@ -1,7 +1,9 @@
-// The OCR queue message that applies one page's review (see review/apply.ts).
-// The Workflow sends one per page once a batch's results are in R2; the
-// message points at the page's line in the results file rather than carrying
-// it, so it stays tiny whatever Opus returned.
+// What applies one page's or segment's review (see review/apply.ts): the
+// Workflow plans one per item once a batch's results are in R2 and applies
+// them in steps. It points at the item's line in the results file rather than
+// carrying it, so it stays tiny whatever Opus returned. Workflows from before
+// that sent each one as an OCR queue message, which the consumer still
+// applies.
 
 export const REVIEW_EFFORTS = ["low", "medium", "high"] as const;
 export type ReviewEffort = (typeof REVIEW_EFFORTS)[number];

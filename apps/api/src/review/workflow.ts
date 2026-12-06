@@ -14,7 +14,12 @@
 //                hours have passed
 //   results      copy the results JSONL into R2, unparsed
 //   release      take the pages off the review queue
-//   dispatch     one review_apply queue message per page (review/apply.ts)
+//   plan         what to apply for each page and segment (no queue message:
+//                each would cost 3 of the Free plan's 10,000 daily queue
+//                operations)
+//   apply-N      apply 8 pages or 4 segments (review/apply.ts,
+//                applySegment.ts); a chunk that keeps failing is recorded as
+//                given up (give-up-N), never sent for review again
 //   finalize     stage 'applying' (or 'timed_out')
 //
 // Each step gets its own CPU budget, sleeps cost nothing, and anything that
@@ -34,17 +39,20 @@ import { retryTransient, type StepError, stepFailureKind } from "./failures";
 import { pollUntilEnded, workflowSteps } from "./poll";
 import {
   abandonForeignBatch,
+  applyChunk,
+  applyChunks,
   type BatchCheck,
   checkBatch,
   claimItems,
-  dispatchApplies,
   endBatch,
   finalizeBatch,
   normalizeClaimed,
   PREPARE_CHUNK_PAGES,
   PREPARE_CHUNK_SEGMENTS,
+  planApplies,
   preparePart,
   prepareSegmentPart,
+  recordUnapplied,
   releaseClaims,
   storeResults,
   submitBatch,
@@ -56,6 +64,12 @@ const SUBMIT_RETRIES = {
   retries: { limit: 4, delay: "1 minute", backoff: "exponential" },
 } as const;
 
+// A chunk that fails is retried a few times (D1 or R2 unreachable), then
+// given up so the rest of the batch still applies.
+const APPLY_RETRIES = {
+  retries: { limit: 3, delay: "30 seconds", backoff: "exponential" },
+} as const;
+
 export interface ReviewParams {
   // Why the instance was started (logged only).
   reason: "cron" | "manual";
@@ -65,7 +79,7 @@ export interface ReviewSummary {
   pages: number;
   batchId: string | null;
   ended: boolean;
-  dispatched: number;
+  applied: number;
 }
 
 // What a step throws for the Workflow: a retryable failure as a plain Error
@@ -165,7 +179,7 @@ export class ReviewWorkflow extends WorkflowEntrypoint<Env, ReviewParams> {
             ),
           );
         }
-        return { pages: 0, batchId: null, ended: false, dispatched: 0 };
+        return { pages: 0, batchId: null, ended: false, applied: 0 };
       }
 
       const { batchId, submittedAt } = await step.do(
@@ -204,7 +218,7 @@ export class ReviewWorkflow extends WorkflowEntrypoint<Env, ReviewParams> {
             ),
           ),
         );
-        return { pages, batchId, ended: false, dispatched: 0 };
+        return { pages, batchId, ended: false, applied: 0 };
       }
 
       const results = await step.do("results", () =>
@@ -214,14 +228,29 @@ export class ReviewWorkflow extends WorkflowEntrypoint<Env, ReviewParams> {
         // A retried submit adopted a batch that isn't ours: apply nothing,
         // and give the pages back untouched (no try counted).
         await step.do("release", () => run(abandonForeignBatch(instanceId)));
-        return { pages, batchId, ended: true, dispatched: 0 };
+        return { pages, batchId, ended: true, applied: 0 };
       }
       await step.do("release", () =>
         run(releaseClaims({ instanceId, retry: false })),
       );
-      const dispatched = await step.do("dispatch", () =>
-        run(dispatchApplies({ instanceId, batchId, parts })),
+      // Claims are gone by now, so nothing below can send an item to
+      // Anthropic again: a chunk that keeps failing is recorded as given up.
+      const plan = await step.do("plan", () =>
+        run(planApplies({ instanceId, batchId, parts })),
       );
+      const chunks = applyChunks(plan);
+      let applied = 0;
+      for (const [index, chunk] of chunks.entries()) {
+        try {
+          applied += await step.do(`apply-${index}`, APPLY_RETRIES, () =>
+            run(applyChunk(chunk)),
+          );
+        } catch (error) {
+          await step.do(`give-up-${index}`, () =>
+            run(recordUnapplied({ messages: chunk, error: describe(error) })),
+          );
+        }
+      }
       await step.do("finalize", () =>
         run(
           finalizeBatch({
@@ -229,11 +258,16 @@ export class ReviewWorkflow extends WorkflowEntrypoint<Env, ReviewParams> {
             ended: true,
             resultsKey: results.key,
             checks,
-            steps: workflowSteps({ parts, checks, ended: true }),
+            steps: workflowSteps({
+              parts,
+              checks,
+              ended: true,
+              applySteps: chunks.length,
+            }),
           }),
         ),
       );
-      return { pages, batchId, ended: true, dispatched };
+      return { pages, batchId, ended: true, applied };
     } catch (error) {
       // A step that ran out of retries: put the pages back so the next run
       // can claim them, mark the batch failed, then fail the instance so the
