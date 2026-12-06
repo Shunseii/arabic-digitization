@@ -4,7 +4,11 @@
 //   - exposes /__test/* routes to seed and inspect storage.
 // Never deployed: wrangler.jsonc's main is src/index.ts.
 
+import { Effect } from "effect";
+import { liveLayer } from "../../src/effect/services";
 import worker from "../../src/index";
+import type { ReviewApplyMessage } from "../../src/review/message";
+import { applyChunk } from "../../src/review/steps";
 
 export interface Operation {
   kind:
@@ -271,21 +275,41 @@ async function handleTestRoute({
   }
 }
 
+const countedEnv = (env: Env): Env => ({
+  ...env,
+  DB: countingDatabase(env.DB),
+  BUCKET: countingBucket(env.BUCKET),
+  HIGHLIGHT_CACHE: countingKv(env.HIGHLIGHT_CACHE),
+  OCR_Q: countingQueue(env.OCR_Q),
+  REVIEW_WORKFLOW: fakeReviewWorkflow,
+  VIDEO_WORKFLOW: fakeVideoWorkflow,
+});
+
+// The review Workflow's apply step (review/steps.ts applyChunk) on the
+// counted bindings, so its D1 rows can be measured like a route's.
+async function applyReviewChunk({
+  request,
+  env,
+}: {
+  request: Request;
+  env: Env;
+}): Promise<Response> {
+  const messages = (await request.json()) as ReviewApplyMessage[];
+  const applied = await Effect.runPromise(
+    applyChunk(messages).pipe(Effect.provide(liveLayer(countedEnv(env)))),
+  );
+  return Response.json({ applied });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === "/__test/apply-chunk") {
+      return applyReviewChunk({ request, env });
+    }
     if (url.pathname.startsWith("/__test/")) {
       return handleTestRoute({ request, env, url });
     }
-    const counted: Env = {
-      ...env,
-      DB: countingDatabase(env.DB),
-      BUCKET: countingBucket(env.BUCKET),
-      HIGHLIGHT_CACHE: countingKv(env.HIGHLIGHT_CACHE),
-      OCR_Q: countingQueue(env.OCR_Q),
-      REVIEW_WORKFLOW: fakeReviewWorkflow,
-      VIDEO_WORKFLOW: fakeVideoWorkflow,
-    };
-    return worker.fetch(request, counted, ctx);
+    return worker.fetch(request, countedEnv(env), ctx);
   },
 } satisfies ExportedHandler<Env>;
