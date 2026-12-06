@@ -268,7 +268,13 @@ const useSegmentHits = (query: string): SegmentHit[] => {
   );
 };
 
-const VideoHits = ({ hits }: { hits: SegmentHit[] }) => {
+const VideoHits = ({
+  hits,
+  withPages,
+}: {
+  hits: SegmentHit[];
+  withPages: boolean;
+}) => {
   const router = useRouter();
   const c = useColors();
   return (
@@ -312,9 +318,11 @@ const VideoHits = ({ hits }: { hits: SegmentHit[] }) => {
           </Pressable>
         ))}
       </View>
-      <T variant="overline" className="mt-3 text-ink-3">
-        Pages
-      </T>
+      {withPages ? (
+        <T variant="overline" className="mt-3 text-ink-3">
+          Pages
+        </T>
+      ) : null}
     </View>
   );
 };
@@ -328,7 +336,9 @@ const Results = ({ onSelect }: { onSelect: (hit: SearchHit) => void }) => {
     <FlatList
       data={items}
       ListHeaderComponent={
-        videoHits.length > 0 ? <VideoHits hits={videoHits} /> : null
+        videoHits.length > 0 ? (
+          <VideoHits hits={videoHits} withPages={items.length > 0} />
+        ) : null
       }
       keyExtractor={(h) => h.id}
       renderItem={({ item, index }) => (

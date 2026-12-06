@@ -272,7 +272,7 @@ export const VideoScreen = () => {
             <StatusPill tone={VIDEO_STATUS_TONE[video.status]}>
               {VIDEO_STATUS_LABEL[video.status]}
             </StatusPill>
-            {[video.channel, videoMeta(video)].filter(Boolean).join(" · ")}
+            {[videoMeta(video), video.channel].filter(Boolean).join(" · ")}
           </span>
         }
         actions={

@@ -446,7 +446,7 @@ const Results = ({
 }) => {
   const { items, isLastPage, showMore } = useInfiniteHits<SearchHit>();
   return (
-    <div className="flex w-[520px] shrink-0 flex-col gap-1 overflow-y-auto">
+    <div className="flex w-[520px] shrink-0 flex-col gap-1 overflow-y-auto overflow-x-hidden">
       {videoHits.length > 0 && <VideoHits hits={videoHits} />}
       {items.map((hit) => (
         <HitRow
@@ -650,7 +650,7 @@ const Body = () => {
         title="Search"
         sub={
           q && settled
-            ? `${count(hits)} ${hits === 1 ? "match" : "matches"}`
+            ? `${count(hits)} ${hits === 1 ? "match" : "matches"}${videoHits.length > 0 ? ` · ${videoHits.length} in lectures` : ""}`
             : undefined
         }
       >

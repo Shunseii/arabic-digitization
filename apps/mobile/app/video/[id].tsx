@@ -282,8 +282,13 @@ export default function VideoScreen() {
                 tone={VIDEO_STATUS_TONE[video.status]}
               />
               <T variant="small" className="text-ink-3">
-                {[video.channel, videoMeta(video)].filter(Boolean).join(" · ")}
+                {videoMeta(video)}
               </T>
+              {video.channel ? (
+                <T variant="small" className="text-ink-3">
+                  {video.channel}
+                </T>
+              ) : null}
             </View>
             {video.status === "failed" ? (
               <Card className="mt-2 gap-3 p-4">

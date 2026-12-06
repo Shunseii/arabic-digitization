@@ -26,7 +26,7 @@ const VideoRow = ({ video }: { video: Video }) => (
         {video.title}
       </span>
       <span className="truncate text-small text-ink-2">
-        {[video.channel, videoMeta(video), `added ${ago(video.created_at)}`]
+        {[videoMeta(video), `added ${ago(video.created_at)}`, video.channel]
           .filter(Boolean)
           .join(" · ")}
       </span>
