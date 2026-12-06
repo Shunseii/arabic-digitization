@@ -1,4 +1,10 @@
-import type { BookWithStatus, FailedMessage } from "@qiraa/shared";
+import type {
+  BookWithStatus,
+  FailedMessage,
+  JobsResponse,
+  ReviewBatchJob,
+  ReviewBatchStage,
+} from "@qiraa/shared";
 import { useQuery } from "@tanstack/react-query";
 import {
   ChevronRight,
@@ -17,11 +23,12 @@ import {
   PageHeader,
   RefreshControl,
   StatusPill,
+  type Tone,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useConfigState } from "@/lib/config-context";
 import { errorMessage } from "@/lib/errors";
-import { ago, count } from "@/lib/format";
+import { ago, count, plural, usd } from "@/lib/format";
 import { recentKey } from "@/lib/status";
 import { statusLabel, statusTone } from "@/theme";
 
@@ -102,9 +109,15 @@ const Card = ({
   </section>
 );
 
-const TableHead = ({ second }: { second: string }) => (
+const TableHead = ({
+  first = "Page",
+  second,
+}: {
+  first?: string;
+  second: string;
+}) => (
   <div className="flex items-center border-b border-line">
-    <HeaderCell className={COL.page}>Page</HeaderCell>
+    <HeaderCell className={COL.page}>{first}</HeaderCell>
     <HeaderCell className="flex-1">{second}</HeaderCell>
     <HeaderCell className={COL.status}>Status</HeaderCell>
     <HeaderCell className={cx(COL.when, "justify-end")}>When</HeaderCell>
@@ -207,6 +220,122 @@ const GaveUp = ({
   );
 };
 
+const STAGE: Record<ReviewBatchStage, { label: string; tone: Tone }> = {
+  preparing: { label: "Preparing", tone: "accent" },
+  submitting: { label: "Submitting", tone: "accent" },
+  processing: { label: "With Opus", tone: "accent" },
+  ingesting: { label: "Reading results", tone: "accent" },
+  applying: { label: "Applying", tone: "accent" },
+  done: { label: "Done", tone: "ok" },
+  empty: { label: "Nothing to review", tone: "neutral" },
+  timed_out: { label: "Timed out", tone: "warn" },
+  failed: { label: "Failed", tone: "danger" },
+};
+
+const clock = (ms: number) =>
+  new Date(ms).toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+const batchItems = (b: ReviewBatchJob): string =>
+  [
+    b.pages > 0 && plural({ n: b.pages, one: "page", many: "pages" }),
+    b.segments && plural({ n: b.segments, one: "segment", many: "segments" }),
+  ]
+    .filter(Boolean)
+    .join(" · ") || "No items";
+
+const batchDetail = (b: ReviewBatchJob): string => {
+  const total = b.pages + (b.segments ?? 0);
+  const reviewed = b.reviewed + (b.segments_reviewed ?? 0);
+  return [
+    `${count(reviewed)} of ${count(total)} reviewed`,
+    b.changed > 0 &&
+      `${count(b.changed)} changed (+${count(b.words_added)} −${count(b.words_removed)} words)`,
+    b.errors > 0 && `${count(b.errors)} without a review`,
+    b.cost_usd > 0 && usd(b.cost_usd),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+};
+
+const waitingNote = (review: JobsResponse["review"]): string | null => {
+  const pages = review.waiting.reduce((n, w) => n + w.pages, 0);
+  const videos = review.waiting_videos ?? [];
+  const segments = videos.reduce((n, w) => n + w.segments, 0);
+  const parts = [
+    pages > 0 &&
+      `${plural({ n: pages, one: "page", many: "pages" })} in ${plural({ n: review.waiting.length, one: "book", many: "books" })}`,
+    segments > 0 &&
+      `${plural({ n: segments, one: "segment", many: "segments" })} in ${plural({ n: videos.length, one: "video", many: "videos" })}`,
+  ].filter(Boolean);
+  return parts.length > 0
+    ? `Waiting for the next batch: ${parts.join(", ")}.`
+    : null;
+};
+
+const ReviewBatches = ({ review }: { review: JobsResponse["review"] }) => {
+  const batches = [...review.in_flight, ...review.recent];
+  const waiting = waitingNote(review);
+  const running = review.in_flight.length;
+  return (
+    <Card
+      title={
+        <>
+          Review batches{" "}
+          <span className="font-body text-small font-normal tracking-normal text-ink-3">
+            {running > 0 ? `${count(running)} running` : "none running"}
+          </span>
+        </>
+      }
+    >
+      {waiting && <p className="pb-2 text-small text-ink-2">{waiting}</p>}
+      {batches.length > 0 && (
+        <>
+          <TableHead first="Started" second="Batch" />
+          {batches.map((b) => (
+            <Row
+              key={b.instance_id}
+              lead={clock(b.created_at)}
+              primary={
+                <>
+                  <span className="truncate text-body font-medium text-ink">
+                    {batchItems(b)}
+                  </span>
+                  <span
+                    className={cx(
+                      "truncate text-small",
+                      b.error ? "text-danger" : "text-ink-3",
+                    )}
+                  >
+                    {b.error ? shortError(b.error) : batchDetail(b)}
+                  </span>
+                </>
+              }
+              title={b.error ?? new Date(b.created_at).toLocaleString()}
+              status={
+                <StatusPill tone={STAGE[b.stage].tone}>
+                  {STAGE[b.stage].label}
+                </StatusPill>
+              }
+              when={when(b.ended_at ?? b.created_at)}
+              onOpen={null}
+            />
+          ))}
+        </>
+      )}
+    </Card>
+  );
+};
+
+const hasReviewActivity = (review: JobsResponse["review"] | undefined) =>
+  !!review &&
+  (review.in_flight.length > 0 ||
+    review.recent.length > 0 ||
+    review.waiting.length > 0 ||
+    (review.waiting_videos?.length ?? 0) > 0);
+
 export const ActivityScreen = () => {
   const navigate = useNavigate();
   const { configured } = useConfigState();
@@ -280,7 +409,13 @@ export const ActivityScreen = () => {
     );
 
   const recent = recentQuery.data ?? [];
-  if (recentQuery.isSuccess && recent.length === 0)
+  const review = jobsQuery.data?.review;
+  if (
+    recentQuery.isSuccess &&
+    recent.length === 0 &&
+    !jobsQuery.isLoading &&
+    !hasReviewActivity(review)
+  )
     return (
       <>
         {header}
@@ -331,7 +466,11 @@ export const ActivityScreen = () => {
           <GaveUp count={deadMessages.count} recent={deadMessages.recent} />
         )}
 
-        {!recentQuery.isLoading && (
+        {review && hasReviewActivity(review) && (
+          <ReviewBatches review={review} />
+        )}
+
+        {!recentQuery.isLoading && recent.length > 0 && (
           <Card title="Recently scanned">
             <TableHead second="Book" />
             {recent.map((r) => (
