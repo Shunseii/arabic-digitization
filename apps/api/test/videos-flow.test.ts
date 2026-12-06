@@ -226,11 +226,9 @@ describe("video ingest", () => {
       new Set(rows.map((r) => r.id)),
     );
     expect(docs[0]).toMatchObject({
-      kind: "segment",
       video_id: VIDEO_ID,
       youtube_id: YOUTUBE_ID,
-      book_id: VIDEO_ID,
-      book_title: "درس",
+      video_title: "درس",
     });
     expect(
       world.sqlite

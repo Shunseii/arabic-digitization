@@ -1670,6 +1670,17 @@ describe("works and tags", () => {
         "/indexes/books/documents?skipCreation=true",
         [{ id: "wc_0", work_name: "Renamed", author: "A", tags: ["new"] }],
       ],
+      // Then the work's lecture video segments (none here).
+      [
+        "POST",
+        "/indexes/segments/documents/fetch",
+        {
+          filter: 'work_id = "w-upd"',
+          fields: ["id"],
+          limit: 1000,
+          offset: 0,
+        },
+      ],
     ]);
     const cleared = await postJson({
       h,
@@ -1734,6 +1745,17 @@ describe("works and tags", () => {
             tags: [],
           },
         ],
+      ],
+      // Then the work's lecture video segments (none here).
+      [
+        "POST",
+        "/indexes/segments/documents/fetch",
+        {
+          filter: 'work_id = "w-del"',
+          fields: ["id"],
+          limit: 1000,
+          offset: 0,
+        },
       ],
     ]);
     expect(response.status).toBe(200);
@@ -2753,6 +2775,18 @@ describe("search reindex and admin", () => {
       "DELETE /indexes/books_tmp",
       "POST /indexes",
       "PATCH /indexes/books_tmp/settings",
+      "DELETE /indexes/segments_tmp",
+      "POST /indexes",
+      "PATCH /indexes/segments_tmp/settings",
+      // The live segments index must exist for the final swap.
+      "POST /indexes",
+    ]);
+    expect(
+      h.meili.calls.filter((c) => c.path === "/indexes").map((c) => c.body),
+    ).toEqual([
+      { uid: "books_tmp", primaryKey: "id" },
+      { uid: "segments_tmp", primaryKey: "id" },
+      { uid: "segments", primaryKey: "id" },
     ]);
     const body = await (
       await postJson({ h, path: "/api/search/reindex", body: {} })

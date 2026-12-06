@@ -5,8 +5,11 @@ import { respond } from "../http/respond";
 import {
   applySettings,
   buildIndexSettings,
+  buildSegmentIndexSettings,
   createIndex,
   deleteIndex,
+  SEGMENT_INDEX,
+  SEGMENT_STAGING_INDEX,
   STAGING_INDEX,
 } from "../lib/meili";
 import { reindexBook } from "../lib/reindex";
@@ -75,6 +78,16 @@ export const searchReindex: EndpointHandler<typeof SearchReindex> = ({
         index: STAGING_INDEX,
         settings: buildIndexSettings(env),
       });
+      // Lecture video segments are rebuilt alongside, into their own index.
+      // The live one must exist for the swap (a first rebuild creates it).
+      await deleteIndex({ env, index: SEGMENT_STAGING_INDEX });
+      await createIndex({ env, index: SEGMENT_STAGING_INDEX });
+      await applySettings({
+        env,
+        index: SEGMENT_STAGING_INDEX,
+        settings: buildSegmentIndexSettings(env),
+      });
+      await createIndex({ env, index: SEGMENT_INDEX });
 
       const [books, videos] = await env.DB.batch<{ id: string }>([
         env.DB.prepare("SELECT id FROM books ORDER BY created_at"),

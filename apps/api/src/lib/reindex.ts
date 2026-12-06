@@ -12,6 +12,7 @@ import {
   deleteDocsByBook,
   filterEquals,
   patchDocsByFilter,
+  SEGMENT_INDEX,
   type SearchDoc,
   upsertDocs,
 } from "./meili";
@@ -223,11 +224,33 @@ export async function syncWorkFields({
     .first<{ name: string; author: string | null }>();
   if (!work) return null;
   const tags = (await tagsByWork({ env, workIds: [workId] })).get(workId) ?? [];
-  return patchDocsByFilter({
+  return patchWorkDocs({
     env,
-    filter: filterEquals({ attribute: "work_id", value: workId }),
+    workId,
     fields: { work_name: work.name, author: work.author, tags },
   });
+}
+
+// Patch a work's fields on its copies' page chunks and its videos' segment
+// chunks. Returns the books index task.
+async function patchWorkDocs({
+  env,
+  workId,
+  fields,
+}: {
+  env: Env;
+  workId: string;
+  fields: {
+    work_id?: null;
+    work_name: string | null;
+    author: string | null;
+    tags: string[];
+  };
+}): Promise<number | null> {
+  const filter = filterEquals({ attribute: "work_id", value: workId });
+  const books = await patchDocsByFilter({ env, filter, fields });
+  await patchDocsByFilter({ env, filter, fields, index: SEGMENT_INDEX });
+  return books;
 }
 
 // Clear the work fields from every chunk still tagged with a deleted work.
@@ -238,9 +261,9 @@ export async function clearWorkFields({
   env: Env;
   workId: string;
 }): Promise<number | null> {
-  return patchDocsByFilter({
+  return patchWorkDocs({
     env,
-    filter: filterEquals({ attribute: "work_id", value: workId }),
+    workId,
     fields: { work_id: null, work_name: null, author: null, tags: [] },
   });
 }

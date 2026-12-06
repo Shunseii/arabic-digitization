@@ -2,7 +2,12 @@
 // provide fakes (see test/fakes.ts).
 
 import { Context, Duration, Effect, Layer, Option, Schema } from "effect";
-import { deleteDocsByVideo, type SegmentDoc, upsertDocs } from "../lib/meili";
+import {
+  deleteDocsByVideo,
+  SEGMENT_INDEX,
+  type SegmentDoc,
+  upsertDocs,
+} from "../lib/meili";
 import { indexPageOrThrow } from "../lib/pageText";
 import { signScanUrl } from "../lib/scanUrl";
 import type { ReviewApplyMessage } from "../review/message";
@@ -786,7 +791,8 @@ export function makeSegmentSearch(env: Env): SegmentSearchShape {
       docs.length === 0
         ? Effect.void
         : Effect.tryPromise({
-            try: () => upsertDocs({ env, docs: [...docs] }),
+            try: () =>
+              upsertDocs({ env, docs: [...docs], index: SEGMENT_INDEX }),
             catch: searchFailure,
           }).pipe(Effect.asVoid),
     deleteVideo: (videoId) =>

@@ -598,19 +598,24 @@ describe("editing a segment", () => {
     expect(counts).toMatchObject({ d1RowsWritten: expect.any(Number) });
     expect(counts.d1RowsRead).toBeLessThanOrEqual(10);
     expect(h.meili.calls.map((c) => `${c.method} ${c.path}`)).toEqual([
-      "POST /indexes/books/documents",
+      "POST /indexes/segments/documents",
     ]);
     expect(h.meili.calls[0]?.body).toEqual([
-      expect.objectContaining({
+      {
         id: "ev1-s1_0",
-        kind: "segment",
         segment_id: "ev1-s1",
+        segment_idx: 1,
         video_id: "ev1",
         youtube_id: "editVideo01",
         start_ms: 60_000,
-        book_id: "ev1",
+        video_title: "محاضرة ev1",
+        work_id: null,
+        work_name: null,
+        author: null,
+        tags: [],
         text: "قال الشيخ رحمه الله",
-      }),
+        segment_text: "قال الشيخ رحمه الله",
+      },
     ]);
 
     const history = (await (
@@ -684,6 +689,7 @@ describe("updating, reviewing, retrying and deleting a video", () => {
 
   it("renames, links to a work and patches the segment chunks", async () => {
     h.meili.calls.length = 0;
+    h.meili.segmentDocIds = ["uv1-s0_0"];
     const { response, counts } = await call({
       label: "PATCH /api/videos/:id",
       path: "/api/videos/uv1",
@@ -693,13 +699,28 @@ describe("updating, reviewing, retrying and deleting a video", () => {
     expect(await (await h.api("/api/videos/uv1")).json()).toMatchObject({
       video: { title: "شرح كتاب التوحيد", work_id: "uv-work" },
     });
-    // The chunks are found by video_id, then patched (the fake has none).
-    expect(h.meili.calls).toEqual([
-      expect.objectContaining({
-        method: "POST",
-        path: "/indexes/books/documents/fetch",
-        body: expect.objectContaining({ filter: 'video_id = "uv1"' }),
-      }),
+    h.meili.segmentDocIds = [];
+    // The chunks are found by video_id, then patched.
+    expect(h.meili.calls.map((c) => [c.method, c.path, c.body])).toEqual([
+      [
+        "POST",
+        "/indexes/segments/documents/fetch",
+        expect.objectContaining({ filter: 'video_id = "uv1"' }),
+      ],
+      [
+        "PUT",
+        "/indexes/segments/documents?skipCreation=true",
+        [
+          {
+            id: "uv1-s0_0",
+            video_title: "شرح كتاب التوحيد",
+            work_id: "uv-work",
+            work_name: "كتاب التوحيد",
+            author: "المؤلف",
+            tags: [],
+          },
+        ],
+      ],
     ]);
     expect(counts.d1RowsRead).toBeLessThanOrEqual(6);
     const listed = (await (await h.api("/api/videos?work=uv-work")).json()) as {
@@ -817,7 +838,7 @@ describe("updating, reviewing, retrying and deleting a video", () => {
     ).toHaveLength(1);
     expect(h.meili.calls).toEqual([
       expect.objectContaining({
-        path: "/indexes/books/documents/delete",
+        path: "/indexes/segments/documents/delete",
         body: { filter: 'video_id = "uv1"' },
       }),
     ]);
@@ -839,6 +860,7 @@ describe("works and spend with videos", () => {
       workId: "wv-work",
     });
     h.meili.calls.length = 0;
+    h.meili.segmentDocIds = ["wv1-s0_0"];
     const response = await h.api("/api/works/wv-work?copies=delete", {
       method: "DELETE",
     });
@@ -847,11 +869,33 @@ describe("works and spend with videos", () => {
       "SELECT work_id FROM videos WHERE id = 'wv1'",
     );
     expect(video?.work_id).toBeNull();
-    expect(h.meili.calls).toEqual([
-      expect.objectContaining({
-        path: "/indexes/books/documents/fetch",
-        body: expect.objectContaining({ filter: 'work_id = "wv-work"' }),
-      }),
+    h.meili.segmentDocIds = [];
+    // The video's segment chunks lose the work's fields; the books index is
+    // searched too (no copies here).
+    expect(h.meili.calls.map((c) => [c.method, c.path, c.body])).toEqual([
+      [
+        "POST",
+        "/indexes/books/documents/fetch",
+        expect.objectContaining({ filter: 'work_id = "wv-work"' }),
+      ],
+      [
+        "POST",
+        "/indexes/segments/documents/fetch",
+        expect.objectContaining({ filter: 'work_id = "wv-work"' }),
+      ],
+      [
+        "PUT",
+        "/indexes/segments/documents?skipCreation=true",
+        [
+          {
+            id: "wv1-s0_0",
+            work_id: null,
+            work_name: null,
+            author: null,
+            tags: [],
+          },
+        ],
+      ],
     ]);
   });
 

@@ -17,6 +17,8 @@ import {
 import {
   deleteIndex,
   LIVE_INDEX,
+  SEGMENT_INDEX,
+  SEGMENT_STAGING_INDEX,
   STAGING_INDEX,
   swapIndexes,
 } from "./lib/meili";
@@ -105,7 +107,7 @@ async function reindexStep({
     env,
     videoId,
     fromIdx,
-    index: STAGING_INDEX,
+    index: SEGMENT_STAGING_INDEX,
   });
 }
 
@@ -134,10 +136,17 @@ async function handleReindexStep({
       const { segmentFrom: _done, ...rest } = body;
       await env.OCR_Q.send({ ...rest, cursor: body.cursor + 1 });
     } else {
-      // Everything built into staging → flip it live in one atomic step, then
-      // delete the now-stale index (which holds the previous live data).
-      await swapIndexes({ env, a: LIVE_INDEX, b: STAGING_INDEX });
+      // Everything built into staging → flip both indexes live in one atomic
+      // step, then delete the now-stale ones (the previous live data).
+      await swapIndexes({
+        env,
+        pairs: [
+          [LIVE_INDEX, STAGING_INDEX],
+          [SEGMENT_INDEX, SEGMENT_STAGING_INDEX],
+        ],
+      });
       await deleteIndex({ env, index: STAGING_INDEX });
+      await deleteIndex({ env, index: SEGMENT_STAGING_INDEX });
     }
     msg.ack();
   } catch (err) {

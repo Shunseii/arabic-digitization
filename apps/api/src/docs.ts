@@ -410,12 +410,19 @@ DELETE /api/videos/:videoId
   records and spend are kept.
   200 -> { success, segments_deleted }
 
-Search: segments are indexed in the same Meilisearch index as pages, with
-kind: "segment" (pages have kind: "page", or no kind if indexed before
-videos existed); filter kind != "segment" for pages only. A segment hit has segment_id (its file_id too), video_id (also its
-book_id), youtube_id, start_ms, segment_idx and book_title = the video title;
-page_number is null. Open it at https://youtu.be/<youtube_id>?t=<floor(start_ms/1000)>.
-POST /api/search/reindex (full rebuild) includes videos.
+Search (Meilisearch, queried directly with the read key): two indexes.
+- "books": page chunks, as before. Unchanged by videos.
+- "segments": lecture segment chunks, one hit per segment (distinct
+  segment_id). Fields: id, segment_id, segment_idx, video_id, youtube_id,
+  start_ms, video_title, work_id, work_name, author, tags, text (the matched
+  chunk), segment_text (the whole segment). Filterable: video_id, youtube_id,
+  segment_id, work_id, work_name, author, tags. Same embedder ("cfbge") and
+  hybrid search as books.
+  A client only sees segments if it queries this index, e.g. both at once:
+  POST /multi-search { "queries": [ { "indexUid": "books", "q": ... },
+                                    { "indexUid": "segments", "q": ... } ] }
+  Open a hit at https://youtu.be/<youtube_id>?t=<floor(start_ms / 1000)>.
+POST /api/search/reindex (full rebuild) rebuilds both indexes and swaps them in together.
 
 ## Activity and usage (read-only)
 

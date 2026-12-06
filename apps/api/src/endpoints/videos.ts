@@ -19,6 +19,7 @@ import {
   deleteDocsByVideo,
   filterEquals,
   patchDocsByFilter,
+  SEGMENT_INDEX,
 } from "../lib/meili";
 import { videoKeys } from "../videos/ingest";
 import {
@@ -393,9 +394,10 @@ export const videoUpdate: EndpointHandler<typeof VideoUpdate> = ({
           : { results: [] };
         await patchDocsByFilter({
           env,
+          index: SEGMENT_INDEX,
           filter: filterEquals({ attribute: "video_id", value: video.id }),
           fields: {
-            book_title: video.title,
+            video_title: video.title,
             work_id: video.work_id,
             work_name: work?.name ?? null,
             author: work?.author ?? null,

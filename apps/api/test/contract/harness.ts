@@ -26,8 +26,10 @@ export interface FakeMeili {
   url: string;
   calls: { method: string; path: string; body: unknown }[];
   failing: boolean;
-  // Chunk ids that POST /documents/fetch returns, whatever the filter.
+  // Chunk ids that POST /documents/fetch returns, whatever the filter: of
+  // the books index, and of the segments index.
   docIds: string[];
+  segmentDocIds: string[];
 }
 
 // Stands in for YouTube's Data API: videos.list answers from `videos` (by
@@ -70,6 +72,7 @@ async function startFakeMeili(): Promise<{
     calls: [],
     failing: false,
     docIds: [],
+    segmentDocIds: [],
   };
   const youtube: FakeYoutube = { videos: new Map(), calls: [] };
   const server = createServer((req, res) => {
@@ -99,9 +102,10 @@ async function startFakeMeili(): Promise<{
         res.end(JSON.stringify({ message: "down" }));
       } else if (req.url?.endsWith("/documents/fetch")) {
         const { offset = 0, limit = 20 } = body ?? {};
-        const results = meili.docIds
-          .slice(offset, offset + limit)
-          .map((id) => ({ id }));
+        const ids = req.url.startsWith("/indexes/segments/")
+          ? meili.segmentDocIds
+          : meili.docIds;
+        const results = ids.slice(offset, offset + limit).map((id) => ({ id }));
         res.end(JSON.stringify({ results, offset, limit }));
       } else {
         res.end(JSON.stringify({ taskUid: 1 }));
