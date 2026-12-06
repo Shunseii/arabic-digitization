@@ -7,27 +7,45 @@ import {
   type BookStatusResponse,
   type BookWithStatus,
   type CreateBookResponse,
+  type CreateVideoResponse,
   DEFAULT_REVIEW_COST_PER_PAGE_USD,
   type DeleteBookResponse,
+  type DeleteVideoResponse,
+  type EditSegmentTextResponse,
   type EditTextResponse,
   type FetchBookResponse,
+  type FetchSegmentResponse,
+  type FetchVideoResponse,
   type FileStatus,
+  formatTimestamp,
   type JobsResponse,
   type ListBooksResponse,
+  type ListVideosResponse,
   type OcrEngine,
   type PageReview,
   type PageReviewsResponse,
   type PauseBookResponse,
   type QueuePageReviewResponse,
   type QueueReviewResponse,
+  type QueueVideoReviewResponse,
   type ResumeBookResponse,
+  type RetryVideoResponse,
   type ReviewBatchJob,
   type ReviewSummaryResponse,
+  SEGMENT_INDEX,
+  type SegmentHistoryResponse,
+  type SegmentHit,
+  type SegmentSummary,
   type SpendResponse,
   type SpendTotals,
+  segmentSearchBody,
   type TextEdit,
   type TextHistoryResponse,
   type UpdateBookResponse,
+  type UpdateVideoResponse,
+  VIDEO_STATUS_LABEL,
+  type Video,
+  youtubeAt,
 } from "@qiraa/shared";
 import { authCommand, UsageError } from "./auth.ts";
 import { HttpError, request, requestText } from "./http.ts";
@@ -104,6 +122,31 @@ Review (Opus proofreads OCR'd pages against the scan; costs money, ~$0.03/page)
                                   Reviews never touch hand-edited pages; each applied
                                   review is a "review" entry in corpus history.
 
+Lecture videos (YouTube, transcribed into timed segments; $0.20 per hour of audio)
+<video> is a video id or (part of) its title; <segment> a segment id or its
+position in the video (0, 1, ...).
+  corpus videos                   list videos with status and segment counts
+  corpus video add <url> [--work <id>]
+                                  add a YouTube lecture; it is transcribed in the
+                                  background (a link already added shows that video)
+  corpus video show <video>       the transcript: one line per segment, with its
+                                  timestamp link (https://youtu.be/<id>?t=<s>)
+  corpus video retry <video>      re-run a failed video (a stored transcript is reused)
+  corpus video delete <video> --yes
+                                  delete a video, its segments and search entries
+  corpus video review <video> on|off
+                                  switch the Opus review for new segments
+  corpus video review <video> [--all]
+                                  queue the segments never reviewed (--all: every
+                                  segment, even with review off)
+  corpus segment show <video> <segment> [--rev <id>]
+                                  one segment's text, timings and review state
+  corpus segment edit <video> <segment> --old <text> --new <text> [--note <why>]
+  corpus segment edit <video> <segment> --edits <file.json|-> [--note <why>]
+                                  as corpus edit; word timings follow the words
+  corpus segment history <video> <segment>
+                                  changes to a segment's text, newest first
+
 Activity
   corpus jobs                     live OCR per book, review batches, pages that gave up
   corpus spend [--days n] [--book <book>]
@@ -111,7 +154,9 @@ Activity
 
 Search
   corpus search <query> [--book <book>] [--ratio 0..1] [--limit n]
-                                  hybrid search; ratio 0 = keyword, 1 = semantic
+                                  hybrid search of pages and lecture segments;
+                                  ratio 0 = keyword, 1 = semantic. With --book,
+                                  pages only
 
 Options
   --json     machine-readable output (every command)
@@ -254,6 +299,86 @@ const resolveBook = async (ref: string): Promise<BookWithStatus> => {
 
 const bookPath = (id: string, rest = "") =>
   `/api/books/${encodeURIComponent(id)}${rest}`;
+
+const listVideos = async (): Promise<Video[]> =>
+  (await request<ListVideosResponse>({ service: "api", path: "/api/videos" }))
+    .videos;
+
+// Exact id or YouTube id, then a unique id prefix or title substring.
+const resolveVideo = async (ref: string): Promise<Video> => {
+  const videos = await listVideos();
+  const byId = videos.find((v) => v.id === ref || v.youtube_id === ref);
+  if (byId) return byId;
+  const partial = videos.filter(
+    (v) => v.id.startsWith(ref) || v.title.includes(ref),
+  );
+  if (partial.length === 1 && partial[0]) return partial[0];
+  const candidates = partial.map((v) => `  ${v.id}  ${v.title}`).join("\n");
+  throw new UsageError(
+    candidates
+      ? `"${ref}" matches several videos; pass the id:\n${candidates}`
+      : `no video matches "${ref}" (see \`corpus videos\`)`,
+  );
+};
+
+const videoPath = (id: string, rest = "") =>
+  `/api/videos/${encodeURIComponent(id)}${rest}`;
+
+const fetchVideo = (id: string) =>
+  request<FetchVideoResponse>({ service: "api", path: videoPath(id) });
+
+// A segment id, or its position in the video.
+const resolveSegment = async ({
+  video,
+  ref,
+}: {
+  video: Video;
+  ref: string;
+}): Promise<SegmentSummary> => {
+  const { segments } = await fetchVideo(video.id);
+  const found = /^\d+$/.test(ref)
+    ? segments.find((s) => s.idx === Number(ref))
+    : segments.find((s) => s.id === ref);
+  if (!found) {
+    throw new UsageError(
+      `no segment "${ref}" in ${video.title} (it has ${segments.length}, from 0)`,
+    );
+  }
+  return found;
+};
+
+const segmentPath = ({
+  videoId,
+  segmentId,
+  rest = "",
+}: {
+  videoId: string;
+  segmentId: string;
+  rest?: string;
+}) => videoPath(videoId, `/segments/${encodeURIComponent(segmentId)}${rest}`);
+
+const videoLine = (v: Video): string =>
+  `${v.id}  ${v.title}  [${VIDEO_STATUS_LABEL[v.status].toLowerCase()}]\n    ${[
+    v.channel,
+    formatTimestamp(v.duration_ms),
+    v.status === "done"
+      ? `${v.segment_count} segments, ${v.word_count} words`
+      : null,
+    `review ${v.review_enabled ? "on" : "off"}`,
+    v.transcribe_cost_usd != null
+      ? `transcribed ${usd(v.transcribe_cost_usd)}`
+      : null,
+    v.error ? `error: ${shortError(v.error)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ")}`;
+
+const segmentReviewLabel = (s: SegmentSummary): string | null =>
+  s.text_edited_at !== null
+    ? "hand-edited"
+    : s.review_status === null
+      ? null
+      : `review ${s.review_status}${s.review_words_added || s.review_words_removed ? ` +${s.review_words_added ?? 0} -${s.review_words_removed ?? 0}` : ""}`;
 
 interface SearchHit {
   file_id: string;
@@ -460,7 +585,7 @@ const batchLine = (b: ReviewBatchJob): string => {
         ? `submitted ${ago(b.submitted_at)}`
         : `created ${ago(b.created_at)}`;
   return [
-    `  ${b.stage}${b.instance_status ? ` (${b.instance_status})` : ""}  ${b.reviewed}/${b.pages} pages reviewed`,
+    `  ${b.stage}${b.instance_status ? ` (${b.instance_status})` : ""}  ${b.reviewed}/${b.pages} pages reviewed${b.segments ? `, ${b.segments_reviewed ?? 0}/${b.segments} segments` : ""}`,
     duration,
     counts ? `anthropic: ${counts}` : null,
     b.changed
@@ -728,7 +853,287 @@ const pageReviews = async ({
   });
 };
 
+// Lecture segments live in their own index. A read key limited to "books"
+// can't search it: then there are simply no lecture hits.
+const searchSegments = async ({
+  q,
+  ratio,
+  limit,
+}: {
+  q: string;
+  ratio: number;
+  limit: number;
+}) => {
+  try {
+    const res = await request<{ hits: SegmentHit[] }>({
+      service: "meili",
+      path: `/indexes/${SEGMENT_INDEX}/search`,
+      method: "POST",
+      body: {
+        ...segmentSearchBody({ query: q, limit }),
+        hybrid: { embedder: "cfbge", semanticRatio: ratio },
+        rankingScoreThreshold: undefined,
+      },
+    });
+    return res.hits.map((h) => ({
+      type: "segment" as const,
+      video_id: h.video_id,
+      video_title: h.video_title,
+      segment_id: h.segment_id,
+      segment_idx: h.segment_idx,
+      start_ms: h.start_ms,
+      url: youtubeAt({ youtubeId: h.youtube_id, ms: h.start_ms }),
+      snippet: cleanSnippet(h._formatted?.text ?? h.text),
+    }));
+  } catch (err) {
+    if (err instanceof HttpError && [401, 403, 404].includes(err.status))
+      return [];
+    throw err;
+  }
+};
+
+const videoCommands: Record<string, (args: string[]) => Promise<void>> = {
+  async add([url]) {
+    const body = {
+      url: need(url, "<url>"),
+      ...(opts.work ? { work_id: opts.work } : {}),
+    };
+    try {
+      const { video } = await request<CreateVideoResponse>({
+        service: "api",
+        path: "/api/videos",
+        method: "POST",
+        body,
+      });
+      print({
+        data: video,
+        human: () =>
+          `Added ${video.id}  ${video.title} (${formatTimestamp(video.duration_ms)}); transcribing. Check with \`corpus video show ${video.id}\`.`,
+      });
+    } catch (err) {
+      if (!(err instanceof HttpError) || err.status !== 409) throw err;
+      const existing = (await listVideos()).find((v) =>
+        body.url.includes(v.youtube_id),
+      );
+      print({
+        data: existing ?? null,
+        human: () =>
+          existing
+            ? `Already added:\n${videoLine(existing)}`
+            : "Already added (see `corpus videos`).",
+      });
+    }
+  },
+
+  async show([ref]) {
+    const video = await resolveVideo(need(ref, "<video>"));
+    const res = await fetchVideo(video.id);
+    const chapters = res.video.chapters ?? [];
+    print({
+      data: res,
+      human: () =>
+        [
+          videoLine(res.video),
+          res.video.url,
+          ...(res.video.status === "transcribing" ||
+          res.video.status === "processing"
+            ? ["Not ready yet; run this again in a few minutes."]
+            : []),
+          ...res.segments.flatMap((s, i) => {
+            const chapter =
+              s.chapter_idx !== null &&
+              s.chapter_idx !== res.segments[i - 1]?.chapter_idx
+                ? chapters[s.chapter_idx]?.title
+                : undefined;
+            const review = segmentReviewLabel(s);
+            return [
+              ...(chapter ? [`\n## ${chapter}`] : []),
+              `\n[${s.idx}] ${formatTimestamp(s.start_ms)}  ${youtubeAt({ youtubeId: res.video.youtube_id, ms: s.start_ms })}  ${s.id}${review ? `  (${review})` : ""}`,
+              s.text,
+            ];
+          }),
+        ].join("\n"),
+    });
+  },
+
+  async retry([ref]) {
+    const video = await resolveVideo(need(ref, "<video>"));
+    const res = await request<RetryVideoResponse>({
+      service: "api",
+      path: videoPath(video.id, "/retry"),
+      method: "POST",
+    });
+    print({
+      data: res.video,
+      human: () => `Retrying ${res.video.title}.`,
+    });
+  },
+
+  async delete([ref]) {
+    const video = await resolveVideo(need(ref, "<video>"));
+    if (!opts.yes) {
+      throw new UsageError(
+        `refusing to delete "${video.title}" (${video.id}, ${video.segment_count} segments) without --yes. This removes its transcript permanently.`,
+      );
+    }
+    const res = await request<DeleteVideoResponse>({
+      service: "api",
+      path: videoPath(video.id),
+      method: "DELETE",
+    });
+    print({
+      data: res,
+      human: () => `Deleted ${video.title}: ${res.segments_deleted} segments.`,
+    });
+  },
+
+  async review([ref, switchTo]) {
+    const video = await resolveVideo(need(ref, "<video>"));
+    if (switchTo === "on" || switchTo === "off") {
+      const res = await request<UpdateVideoResponse>({
+        service: "api",
+        path: videoPath(video.id),
+        method: "PATCH",
+        body: { review_enabled: switchTo === "on" },
+      });
+      print({
+        data: res.video,
+        human: () =>
+          `Review ${switchTo} for ${res.video.title}.${switchTo === "on" ? ` Queue the segments already transcribed with \`corpus video review ${video.id}\`.` : ""}`,
+      });
+      return;
+    }
+    if (switchTo !== undefined) {
+      throw new UsageError("usage: corpus video review <video> on|off|[--all]");
+    }
+    const res = await request<QueueVideoReviewResponse>({
+      service: "api",
+      path: videoPath(video.id, "/review"),
+      method: "POST",
+      ...(opts.all ? { body: { all: true } } : {}),
+    });
+    print({
+      data: res,
+      human: () =>
+        `Queued ${res.queued} segments of ${video.title} for the next review batch${res.already_queued ? ` (${res.already_queued} already queued)` : ""}${res.skipped_hand_edited ? `; ${res.skipped_hand_edited} hand-edited skipped` : ""}.`,
+    });
+  },
+};
+
+const segmentCommands: Record<string, (args: string[]) => Promise<void>> = {
+  async show([videoRef, segmentRef]) {
+    const video = await resolveVideo(need(videoRef, "<video>"));
+    const { id } = await resolveSegment({
+      video,
+      ref: need(segmentRef, "<segment>"),
+    });
+    const rev = opts.rev ? `?rev=${encodeURIComponent(opts.rev)}` : "";
+    const { segment } = await request<FetchSegmentResponse>({
+      service: "api",
+      path: segmentPath({ videoId: video.id, segmentId: id, rest: rev }),
+    });
+    const review = segmentReviewLabel(segment);
+    print({
+      data: segment,
+      human: () =>
+        [
+          `[${segment.idx}] ${formatTimestamp(segment.start_ms)}–${formatTimestamp(segment.end_ms)}  ${segment.id}${review ? `  (${review})` : ""}`,
+          youtubeAt({ youtubeId: video.youtube_id, ms: segment.start_ms }),
+          segment.text,
+          segment.uncertain.length > 0
+            ? `unsure words: ${segment.uncertain
+                .map((i) => segment.text.split(/\s+/)[i])
+                .join(", ")}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+    });
+  },
+
+  async edit([videoRef, segmentRef]) {
+    const video = await resolveVideo(need(videoRef, "<video>"));
+    const { id } = await resolveSegment({
+      video,
+      ref: need(segmentRef, "<segment>"),
+    });
+    const edits = readEdits();
+    const res = await request<EditSegmentTextResponse>({
+      service: "api",
+      method: "PATCH",
+      path: segmentPath({ videoId: video.id, segmentId: id, rest: "/text" }),
+      body: { edits, ...(opts.note ? { note: opts.note } : {}) },
+    });
+    print({
+      data: res,
+      human: () =>
+        res.changed
+          ? `Edited segment ${res.segment.idx} (${id}); previous text is revision ${res.revision_id} (corpus segment show ${video.id} ${res.segment.idx} --rev ${res.revision_id}).`
+          : `No change: the edits left segment ${res.segment.idx} as it was.`,
+    });
+  },
+
+  async history([videoRef, segmentRef]) {
+    const video = await resolveVideo(need(videoRef, "<video>"));
+    const { id, idx } = await resolveSegment({
+      video,
+      ref: need(segmentRef, "<segment>"),
+    });
+    const res = await request<SegmentHistoryResponse>({
+      service: "api",
+      path: segmentPath({ videoId: video.id, segmentId: id, rest: "/history" }),
+    });
+    print({
+      data: res,
+      human: () =>
+        res.revisions.length === 0
+          ? `No changes to segment ${idx} yet.`
+          : res.revisions
+              .map(
+                (r) =>
+                  `#${r.id}  ${timestamp(r.created_at)}  ${r.change}${r.model ? ` (${r.model})` : ""}${r.note ? `  ${r.note}` : ""}`,
+              )
+              .join("\n") +
+            `\n(each entry's text before the change: corpus segment show ${video.id} ${idx} --rev <id>)`,
+    });
+  },
+};
+
+const subcommand = ({
+  group,
+  table,
+  args: [name, ...rest],
+}: {
+  group: string;
+  table: Record<string, (args: string[]) => Promise<void>>;
+  args: string[];
+}) => {
+  const run = name ? table[name] : undefined;
+  if (!run) {
+    throw new UsageError(
+      `usage: corpus ${group} ${Object.keys(table).join("|")} ...`,
+    );
+  }
+  return run(rest);
+};
+
 const commands: Record<string, (args: string[]) => Promise<void>> = {
+  async videos() {
+    const videos = await listVideos();
+    print({
+      data: videos,
+      human: () =>
+        videos.length === 0
+          ? "No videos yet (corpus video add <url>)."
+          : videos.map(videoLine).join("\n"),
+    });
+  },
+
+  video: (args) => subcommand({ group: "video", table: videoCommands, args }),
+
+  segment: (args) =>
+    subcommand({ group: "segment", table: segmentCommands, args }),
+
   async auth([sub]) {
     print(
       await authCommand({
@@ -1082,7 +1487,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
       service: "api",
       path: `/api/spend${windowQuery({ days: parseDays(), bookId: book?.id })}`,
     });
-    const byKind = (kind: "ocr" | "review") =>
+    const byKind = (kind: "ocr" | "review" | "transcribe") =>
       s.by_model
         .filter((m) => m.kind === kind)
         .reduce((sum, m) => sum + m.cost_usd, 0);
@@ -1090,26 +1495,26 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
       data: s,
       human: () =>
         [
-          `Spend since ${s.since_day} (${book ? book.title : "all books"}): ${usd(s.total_cost_usd)} · OCR ${usd(byKind("ocr"))} · review ${usd(byKind("review"))}`,
+          `Spend since ${s.since_day} (${book ? book.title : "all books"}): ${usd(s.total_cost_usd)} · OCR ${usd(byKind("ocr"))} · review ${usd(byKind("review"))}${byKind("transcribe") > 0 ? ` · transcription ${usd(byKind("transcribe"))}` : ""}`,
           "By model",
           ...s.by_model.map(
             (m) =>
-              `  ${m.kind.padEnd(6)}  ${m.model.padEnd(28)}  ${usd(m.cost_usd).padStart(8)}  ${m.pages} pages · ${m.calls} calls · ${m.input_tokens + m.cache_read_input_tokens + m.cache_creation_input_tokens} in / ${m.output_tokens} out tokens`,
+              `  ${m.kind.padEnd(10)}  ${m.model.padEnd(28)}  ${usd(m.cost_usd).padStart(8)}  ${m.pages} pages · ${m.calls} calls · ${m.input_tokens + m.cache_read_input_tokens + m.cache_creation_input_tokens} in / ${m.output_tokens} out tokens`,
           ),
           "Daily (UTC)",
           ...(s.daily.length === 0
             ? ["  no spend"]
             : s.daily.map(
                 (d) =>
-                  `  ${d.day}  OCR ${usd(d.ocr_cost_usd).padStart(7)}  review ${usd(d.review_cost_usd).padStart(7)}`,
+                  `  ${d.day}  OCR ${usd(d.ocr_cost_usd).padStart(7)}  review ${usd(d.review_cost_usd).padStart(7)}${d.transcribe_cost_usd ? `  transcription ${usd(d.transcribe_cost_usd).padStart(7)}` : ""}`,
               )),
           ...(s.top_books.length === 0
             ? []
             : [
-                "Top books",
+                "Top books and videos",
                 ...s.top_books.map(
                   (b) =>
-                    `  ${b.kind.padEnd(6)}  ${usd(b.cost_usd).padStart(8)}  ${b.pages} pages  ${b.title ?? b.book_id}  (${b.book_id})`,
+                    `  ${b.kind.padEnd(10)}  ${usd(b.cost_usd).padStart(8)}  ${b.type === "video" ? "video" : `${b.pages} pages`}  ${b.title ?? b.book_id}  (${b.book_id})`,
                 ),
               ]),
         ].join("\n"),
@@ -1155,6 +1560,15 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
                     `  ${w.pages} pages  ${w.title}  (${w.book_id})${w.retrying ? `  ${w.retrying} retrying` : ""}`,
                 ),
               ]),
+          ...(review.waiting_videos?.length
+            ? [
+                "Lecture segments waiting for the next batch",
+                ...review.waiting_videos.map(
+                  (w) =>
+                    `  ${w.segments} segments  ${w.title}  (${w.video_id})${w.retrying ? `  ${w.retrying} retrying` : ""}`,
+                ),
+              ]
+            : []),
           "Recent review batches",
           ...(review.recent.length === 0
             ? ["  none"]
@@ -1196,23 +1610,30 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
       },
     });
     const hits = res.hits.map((h) => ({
+      type: "page" as const,
       file_id: h.file_id,
       book_id: h.book_id,
       book_title: h.book_title,
       page_number: h.page_number,
       snippet: cleanSnippet(h._formatted?.text ?? ""),
     }));
+    const segments = book ? [] : await searchSegments({ q, ratio, limit });
     print({
-      data: hits,
+      data: [...hits, ...segments],
       human: () =>
-        hits.length === 0
+        hits.length === 0 && segments.length === 0
           ? "No results. Try a concrete phrase instead of a category word."
-          : hits
-              .map(
+          : [
+              ...hits.map(
                 (h) =>
                   `${h.book_title} · ص ${h.page_number ?? "?"}  (${h.file_id})\n    ${h.snippet}`,
-              )
-              .join("\n"),
+              ),
+              ...(segments.length > 0 ? ["\nLectures"] : []),
+              ...segments.map(
+                (h) =>
+                  `${formatTimestamp(h.start_ms)} · ${h.video_title}  ${h.url}  (video ${h.video_id}, segment ${h.segment_idx})\n    ${h.snippet}`,
+              ),
+            ].join("\n"),
     });
   },
 };

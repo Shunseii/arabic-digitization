@@ -211,8 +211,20 @@ corpus review <book> <fileId|page...>         review specific pages now, even wi
 corpus reviews [--days n] [--book <book>]     review totals: pages, words changed, cost, batch timing
 corpus reviews <book> <fileId|page>           a page's reviews and words changed (older reviews: each edit)
 
+corpus videos                                 list lecture videos with status and segment counts
+corpus video add <url> [--work <id>]          add a YouTube lecture; transcribed in the background
+corpus video show <video>                     the transcript, one timestamp link per segment
+corpus video retry <video>                    re-run a failed video (a stored transcript is reused)
+corpus video delete <video> --yes             irreversible; refuses without --yes
+corpus video review <video> on|off            switch the Opus review for new segments
+corpus video review <video> [--all]           queue the segments never reviewed (--all: every segment)
+corpus segment show <video> <segment> [--rev <id>]
+corpus segment edit <video> <segment> --old <text> --new <text> [--note <why>]
+corpus segment edit <video> <segment> --edits <file.json|-> [--note <why>]
+corpus segment history <video> <segment>
+
 corpus jobs                                   live OCR per book, review batches, pages that gave up
-corpus spend [--days n] [--book <book>]       OCR vs review cost: by model, daily, top books
+corpus spend [--days n] [--book <book>]       OCR, review and transcription cost: by model, daily, top books and videos
 
 corpus search <query> [--book <book>] [--ratio 0..1] [--limit n]
 ```
@@ -225,7 +237,9 @@ Review: Claude Opus proofreads OCR'd pages against the scan in batches (one ever
 
 Activity: `corpus jobs` reads the same data as the desktop Activity screen; run it when you want a look, don't loop it (it reads the database on every call). `corpus reviews` and `corpus spend` default to the last 30 days.
 
-Search is hybrid: `--ratio 0` is keyword-only, `1` is semantic-only, default `0.5`. Concrete phrases work better than category words ("rules of ablution", not "fiqh").
+Lecture videos: `<video>` is a video id (or its start), a YouTube id, or a unique part of its title; `<segment>` is a segment id or its position in the video (0, 1, ...). Transcription costs $0.20 per hour of audio. A segment's id and boundaries never change; edits work like page edits, and each word keeps its timing.
+
+Search is hybrid and covers pages and lecture segments (lectures are listed after pages as `23:14 · title` with a link that opens YouTube at that moment; `--book` searches pages only). A search key limited to the `books` index just returns no lectures. `--ratio 0` is keyword-only, `1` is semantic-only, default `0.5`. Concrete phrases work better than category words ("rules of ablution", not "fiqh").
 
 Exit codes: `0` success, `1` request, keychain, or 1Password failure, `2` usage error (bad arguments, ambiguous book, missing `--yes`).
 
