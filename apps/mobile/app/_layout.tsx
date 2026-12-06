@@ -74,6 +74,11 @@ export default function RootLayout() {
                     options={{ presentation: "modal" }}
                   />
                   <Stack.Screen name="reader/[bookId]/[fileId]" />
+                  <Stack.Screen
+                    name="new-video"
+                    options={{ presentation: "modal" }}
+                  />
+                  <Stack.Screen name="video/[id]" />
                 </Stack>
               </BottomSheetModalProvider>
             </ConfigProvider>

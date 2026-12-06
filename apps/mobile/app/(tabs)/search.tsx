@@ -1,5 +1,10 @@
 import { Feather } from "@expo/vector-icons";
-import type { HighlightResponse } from "@qiraa/shared";
+import {
+  formatTimestamp,
+  type HighlightResponse,
+  type SegmentHit,
+} from "@qiraa/shared";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import {
   type ComponentProps,
@@ -45,6 +50,7 @@ import {
   SEARCH_FUTURE,
   SEARCH_INDEX,
   type SearchHit,
+  searchSegments,
   setLastQuery,
 } from "@/lib/search";
 import { useColors } from "@/theme";
@@ -236,13 +242,94 @@ const HitRow = ({
   </View>
 );
 
+const VIDEO_HITS = 5;
+
+/**
+ * Lecture segments for the query, from the "segments" index. Null when the
+ * read key can't search that index: the page results still show.
+ */
+const useSegmentHits = (query: string): SegmentHit[] => {
+  const { config } = useConfigState();
+  const url = config?.meiliUrl;
+  const key = config?.meiliKey;
+  return (
+    useQuery({
+      queryKey: ["segment-search", url, query],
+      enabled: Boolean(url && key && query),
+      staleTime: 60_000,
+      queryFn: () =>
+        searchSegments({
+          url: url ?? "",
+          key: key ?? "",
+          query,
+          limit: VIDEO_HITS,
+        }),
+    }).data ?? []
+  );
+};
+
+const VideoHits = ({ hits }: { hits: SegmentHit[] }) => {
+  const router = useRouter();
+  const c = useColors();
+  return (
+    <View className="mb-5 gap-2">
+      <T variant="overline" className="text-ink-3">
+        Lectures
+      </T>
+      <View className="rounded-2xl border border-line bg-surface px-4">
+        {hits.map((hit, i) => (
+          <Pressable
+            key={hit.id}
+            onPress={() =>
+              router.push(`/video/${hit.video_id}?segment=${hit.segment_id}`)
+            }
+            className={`gap-1.5 py-3.5 active:opacity-70 ${i > 0 ? "border-t border-line" : ""}`}
+          >
+            <View className="flex-row items-center gap-1.5">
+              <Feather name="play-circle" size={13} color={c.accent} />
+              <T variant="caption" className="font-body-semibold text-accent">
+                {formatTimestamp(hit.start_ms)}
+              </T>
+              <T variant="caption" className="font-body text-ink-3">
+                ·
+              </T>
+              <T
+                variant="caption"
+                className="shrink font-ar-bold text-accent"
+                numberOfLines={1}
+              >
+                {hit.video_title}
+              </T>
+            </View>
+            <T
+              variant="arSmall"
+              className="font-ar leading-7"
+              numberOfLines={3}
+              style={{ textAlign: "right" }}
+            >
+              {cleanSnippet(hit._formatted?.text ?? hit.text)}
+            </T>
+          </Pressable>
+        ))}
+      </View>
+      <T variant="overline" className="mt-3 text-ink-3">
+        Pages
+      </T>
+    </View>
+  );
+};
+
 const Results = ({ onSelect }: { onSelect: (hit: SearchHit) => void }) => {
   const { items, isLastPage, showMore } = useInfiniteHits<SearchHit>();
   const { query } = useSearchBox();
   const insets = useSafeAreaInsets();
+  const videoHits = useSegmentHits(query.trim());
   return (
     <FlatList
       data={items}
+      ListHeaderComponent={
+        videoHits.length > 0 ? <VideoHits hits={videoHits} /> : null
+      }
       keyExtractor={(h) => h.id}
       renderItem={({ item, index }) => (
         <HitRow

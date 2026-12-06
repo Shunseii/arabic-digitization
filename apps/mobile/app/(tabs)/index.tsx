@@ -13,6 +13,7 @@ import {
   Chip,
   Divider,
   Dot,
+  EmptyState,
   IconButton,
   ListCard,
   Loading,
@@ -21,12 +22,19 @@ import {
   Segmented,
   T,
 } from "@/components/ui";
+import { VideoShelf } from "@/components/video-shelf";
 import { api } from "@/lib/api";
 import { useConfigState } from "@/lib/config-context";
 import { matchesSearch } from "@/lib/text";
 import { useColors } from "@/theme";
 
 type LibraryView = "flat" | "grouped";
+type Shelf = "books" | "videos";
+
+const SHELF_OPTIONS: { value: Shelf; label: string }[] = [
+  { value: "books", label: "Books" },
+  { value: "videos", label: "Videos" },
+];
 
 const VIEW_OPTIONS: { value: LibraryView; label: string }[] = [
   { value: "flat", label: "All books" },
@@ -174,6 +182,12 @@ export default function LibraryScreen() {
     enabled: configured,
   });
 
+  const [shelf, setShelf] = useState<Shelf>("books");
+  const videosQuery = useQuery({
+    queryKey: ["videos"],
+    queryFn: api.listVideos,
+    enabled: configured && shelf === "videos",
+  });
   const [view, setView] = useState<LibraryView>("flat");
   const [query, setQuery] = useState("");
   const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set());
@@ -212,10 +226,33 @@ export default function LibraryScreen() {
     });
   }, [books, selectedTags, worksById, query]);
 
+  const videos = useMemo(
+    () =>
+      (videosQuery.data ?? []).filter((v) =>
+        matchesSearch({ query, fields: [v.title, v.channel] }),
+      ),
+    [videosQuery.data, query],
+  );
+
   if (!ready) return <Loading />;
   if (!configured) return <Redirect href="/onboarding" />;
 
   const goToNewBook = () => router.push("/new-book");
+  const goToNewVideo = () => router.push("/new-video");
+  const onVideos = shelf === "videos";
+  const activeQuery = onVideos ? videosQuery : booksQuery;
+  const videoCountsLine = (() => {
+    const all = videosQuery.data ?? [];
+    const transcribing = all.filter(
+      (v) => v.status === "transcribing" || v.status === "processing",
+    ).length;
+    const total = query.trim()
+      ? `${videos.length.toLocaleString()} of ${plural({ count: all.length, one: "video", many: "videos" })}`
+      : plural({ count: all.length, one: "video", many: "videos" });
+    return transcribing > 0
+      ? `${total} · ${transcribing.toLocaleString()} transcribing`
+      : total;
+  })();
   const grouped = view === "grouped";
   const filtering = selectedTags.size > 0 || query.trim().length > 0;
   const totalPages = filtered.reduce((n, b) => n + b.files_total, 0);
@@ -259,8 +296,8 @@ export default function LibraryScreen() {
       }}
       refreshControl={
         <RefreshControl
-          refreshing={booksQuery.isRefetching}
-          onRefresh={() => booksQuery.refetch()}
+          refreshing={activeQuery.isRefetching}
+          onRefresh={() => activeQuery.refetch()}
           tintColor={c.accent}
         />
       }
@@ -272,10 +309,54 @@ export default function LibraryScreen() {
           </T>
           <T variant="display">Library</T>
         </View>
-        <IconButton icon="plus" variant="filled" onPress={goToNewBook} />
+        <IconButton
+          icon="plus"
+          variant="filled"
+          onPress={onVideos ? goToNewVideo : goToNewBook}
+        />
       </View>
 
-      {booksQuery.isLoading ? (
+      <View className="mt-4">
+        <Segmented options={SHELF_OPTIONS} value={shelf} onChange={setShelf} />
+      </View>
+
+      {onVideos ? (
+        videosQuery.isLoading ? (
+          <LoadingSkeleton />
+        ) : videosQuery.isError && !videosQuery.data ? (
+          <View className="mt-16">
+            <EmptyState
+              icon="cloud-off"
+              title="Couldn't load videos"
+              body="Pull down to try again."
+            />
+          </View>
+        ) : (
+          <>
+            <T variant="small" className="mt-2 text-ink-3">
+              {videoCountsLine}
+            </T>
+            {(videosQuery.data?.length ?? 0) > 0 ? (
+              <View className="mt-5">
+                <SearchField
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Search lectures, channels"
+                />
+              </View>
+            ) : null}
+            <View className="mt-4">
+              {(videosQuery.data?.length ?? 0) > 0 && videos.length === 0 ? (
+                <T variant="small" className="mt-4 text-center text-ink-3">
+                  No videos match.
+                </T>
+              ) : (
+                <VideoShelf videos={videos} onAdd={goToNewVideo} />
+              )}
+            </View>
+          </>
+        )
+      ) : booksQuery.isLoading ? (
         <LoadingSkeleton />
       ) : (
         <>

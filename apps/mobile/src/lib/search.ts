@@ -1,4 +1,9 @@
 import { instantMeiliSearch } from "@meilisearch/instant-meilisearch";
+import {
+  SEGMENT_INDEX,
+  type SegmentHit,
+  segmentSearchBody,
+} from "@qiraa/shared";
 
 // Clients query Meilisearch directly with a read-only key. Hybrid (lexical +
 // vector) is baked into every query here, so the search UI stays a plain
@@ -112,3 +117,33 @@ export const cleanSnippet = (s: string): string =>
     .replace(/[*_`>]/g, "") // emphasis / blockquote markers
     .replace(/\s+/g, " ")
     .trim();
+
+/**
+ * Lecture segments matching `query`, searched apart from the pages so a read
+ * key limited to the "books" index only loses these hits: null when the key
+ * can't read the segments index (or it doesn't exist yet).
+ */
+export const searchSegments = async ({
+  url,
+  key,
+  query,
+  limit,
+}: {
+  url: string;
+  key: string;
+  query: string;
+  limit: number;
+}): Promise<SegmentHit[] | null> => {
+  const res = await fetch(`${url}/indexes/${SEGMENT_INDEX}/search`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(segmentSearchBody({ query, limit })),
+  });
+  if (res.status === 401 || res.status === 403 || res.status === 404)
+    return null;
+  if (!res.ok) throw new Error(`Lecture search failed (${res.status})`);
+  return ((await res.json()) as { hits: SegmentHit[] }).hits;
+};

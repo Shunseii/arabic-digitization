@@ -4,10 +4,13 @@ import type {
   BookStatusResponse,
   BookUpdateBody,
   CreateBookResponse,
+  CreateVideoResponse,
   CreateWorkResponse,
   DeleteBookResponse,
+  DeleteVideoResponse,
   DeleteWorkResponse,
   FetchBookResponse,
+  FetchVideoResponse,
   FetchWorkResponse,
   FileDeleteResponse,
   FileOcrResponse,
@@ -16,16 +19,24 @@ import type {
   HighlightResponse,
   ListBooksResponse,
   ListTagsResponse,
+  ListVideosResponse,
   ListWorksResponse,
   PauseBookResponse,
   QueuePageReviewResponse,
   QueueReviewResponse,
+  QueueVideoReviewResponse,
   ResumeBookResponse,
+  RetryVideoResponse,
   ReviewSummaryResponse,
   UpdateBookResponse,
+  UpdateVideoResponse,
   UpdateWorkResponse,
   UploadContentType,
   UploadFileResponse,
+  Video,
+  VideoCreateBody,
+  VideoExistsResponse,
+  VideoUpdateBody,
   Work,
   WorkCreateBody,
   WorkDeleteMode,
@@ -381,6 +392,84 @@ export const api = {
     uri: `${base()}/api/books/${bookId}/files/${fileId}/image`,
     headers: authHeaders(),
   }),
+
+  // ---- lecture videos ----
+
+  listVideos: async (): Promise<Video[]> =>
+    (
+      await asJson<ListVideosResponse>(
+        await fetch(`${base()}/api/videos`, { headers: authHeaders() }),
+      )
+    ).videos,
+
+  getVideo: async (id: string): Promise<FetchVideoResponse> =>
+    asJson<FetchVideoResponse>(
+      await fetch(`${base()}/api/videos/${id}`, { headers: authHeaders() }),
+    ),
+
+  /**
+   * Add a YouTube lecture; it is transcribed in the background. A link
+   * already added answers `{ existingId }` instead of throwing.
+   */
+  createVideo: async (
+    body: VideoCreateBody,
+  ): Promise<{ video: Video } | { existingId: string }> => {
+    const res = await fetch(`${base()}/api/videos`, {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (res.status === 409) {
+      const conflict = (await res.json()) as VideoExistsResponse;
+      return { existingId: conflict.video_id };
+    }
+    return { video: (await asJson<CreateVideoResponse>(res)).video };
+  },
+
+  updateVideo: async ({
+    id,
+    body,
+  }: {
+    id: string;
+    body: VideoUpdateBody;
+  }): Promise<Video> =>
+    (
+      await asJson<UpdateVideoResponse>(
+        await fetch(`${base()}/api/videos/${id}`, {
+          method: "PATCH",
+          headers: { ...authHeaders(), "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      )
+    ).video,
+
+  deleteVideo: async (id: string): Promise<DeleteVideoResponse> =>
+    asJson<DeleteVideoResponse>(
+      await fetch(`${base()}/api/videos/${id}`, {
+        method: "DELETE",
+        headers: authHeaders(),
+      }),
+    ),
+
+  /** Run a failed video's ingest again (a stored transcript is reused). */
+  retryVideo: async (id: string): Promise<Video> =>
+    (
+      await asJson<RetryVideoResponse>(
+        await fetch(`${base()}/api/videos/${id}/retry`, {
+          method: "POST",
+          headers: authHeaders(),
+        }),
+      )
+    ).video,
+
+  /** Queue the segments never reviewed (the video's review must be on). */
+  queueVideoReview: async (id: string): Promise<QueueVideoReviewResponse> =>
+    asJson<QueueVideoReviewResponse>(
+      await fetch(`${base()}/api/videos/${id}/review`, {
+        method: "POST",
+        headers: authHeaders(),
+      }),
+    ),
 
   /** Validate an endpoint + key pair before saving (used by Settings). */
   ping: async ({

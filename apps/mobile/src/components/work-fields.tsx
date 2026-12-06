@@ -101,11 +101,14 @@ export const WorkPicker = ({
   value,
   onChange,
   allowNone = false,
+  allowNew = true,
 }: {
   works: WorkWithCounts[];
   value: WorkChoice;
   onChange: (choice: WorkChoice) => void;
   allowNone?: boolean;
+  /** Offer "New work", created from the book's title. */
+  allowNew?: boolean;
 }) => {
   const c = useColors();
   const [open, setOpen] = useState(false);
@@ -182,12 +185,14 @@ export const WorkPicker = ({
                   onPress={() => choose({ kind: "none" })}
                 />
               ) : null}
-              <WorkOption
-                selected={value.kind === "new"}
-                title="New work"
-                subtitle="Created from the title"
-                onPress={() => choose({ kind: "new" })}
-              />
+              {allowNew ? (
+                <WorkOption
+                  selected={value.kind === "new"}
+                  title="New work"
+                  subtitle="Created from the title"
+                  onPress={() => choose({ kind: "new" })}
+                />
+              ) : null}
               {works.length > 0 ? (
                 <View className="my-1.5">
                   <Divider />
