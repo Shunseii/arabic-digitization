@@ -308,6 +308,115 @@ GET /api/books/:bookId/files/:fileId/reviews
   // chars_changed: per changed stretch, the longer of old and new text.
   404 if file missing.
 
+## Lecture videos (YouTube)
+A lecture video is added by its YouTube link. The server reads its metadata
+(title, channel, duration, chapters from timestamped description lines) from
+YouTube, and ElevenLabs Scribe transcribes it in the background with word
+timestamps. Only text, ids, metadata and timings are stored, never audio or
+video. The transcript is split into segments of whole sentences, about 30-90 s
+each, cut at chapter starts first. Status: transcribing -> processing -> done,
+or failed (error says why; POST .../retry). Refresh on demand; don't poll.
+
+Segments: rules clients can rely on
+- A segment's id is a uuid that never changes: not on edits, not on reviews.
+  Keep references (notes, bookmarks, links) by segment id.
+- Boundaries are fixed once created: start_ms, end_ms and idx never change,
+  and segments are never re-split or merged. Re-transcribing means deleting
+  the video and adding it again (new ids), on purpose; nothing does it
+  implicitly.
+- Word timings: word_times is [start0, end0, start1, end1, ...] in ms from
+  the start of the video, and word i of text.trim().split(/\\s+/) is pair i.
+  This holds after every hand edit and review: the timings are carried over
+  by a word diff (an unchanged word keeps its timing, a replaced word takes
+  the old word's, an inserted word gets an interpolated one). Punctuation
+  stays attached to its word.
+- Deep link to a word: https://youtu.be/<youtube_id>?t=<floor(word_times[2*i] / 1000)>
+  (a segment: t = floor(start_ms / 1000)).
+- uncertain: indexes of words the speech model was unsure of (low logprob).
+
+Hand edits and review work like pages: PATCH .../text keeps the replaced text
+as a revision (GET .../history, then GET .../segments/:id?rev=<id> for the
+text and timings as they were), and marks the segment hand-edited
+(text_edited_at); the Opus review never touches a hand-edited segment. The
+review is on by default per video (review_enabled): when a video is done its
+segments wait for the next review batch (batches hold up to 100 pages and 300
+segments). Opus gets each segment's text with the sentence before and after
+and corrects misheard words only (no harakat added, about the same number of
+words; otherwise invalid_output, error_type harakat_added or
+word_count_changed). Cost: ElevenLabs $0.20 per hour of audio (spend kind
+"transcribe"); review as for pages.
+
+POST /api/videos
+  Body: { "url": YouTube link (watch, youtu.be, shorts, live, embed) or id,
+          "work_id"?: string|null }
+  201 -> { success, video: Video }   (status transcribing; ingest started)
+  409 -> { success: false, error, video_id } when the video was already added.
+  422 for a link that isn't a YouTube video, a live/upcoming stream, or a
+  video over 4 hours. 404 if YouTube has no public video with that id, or
+  work_id doesn't exist.
+  Video = { id, youtube_id, url, title, channel, duration_ms, published_at,
+            status, error, work_id, segment_count, word_count, review_enabled,
+            transcribe_cost_usd, created_at, updated_at }
+
+GET /api/videos[?work=<workId>]
+  200 -> { success, videos: [ Video ] }   (newest first)
+
+GET /api/videos/:videoId
+  The whole transcript in one call (no word timings).
+  200 -> { success, video: Video & { chapters: [ { start_ms, title } ] | null },
+           segments: [ SegmentSummary ], review_queue: [ { segment_id, in_review } ] }
+  SegmentSummary = { id, idx, start_ms, end_ms, chapter_idx, speaker, text,
+                     text_edited_at, review_status, reviewed_at,
+                     review_words_added, review_words_removed, review_cost_usd,
+                     updated_at }
+  // chapter_idx indexes chapters; speaker is the diarized speaker id.
+
+GET /api/videos/:videoId/segments[?from=<idx, default 0>][&limit=<1-100, default 50>]
+  200 -> { success, segments: [ Segment ], next_from }   (next_from null on the last page)
+  Segment = SegmentSummary & { word_times: [ms...], uncertain: [word index...] }
+
+GET /api/videos/:videoId/segments/:segmentId[?rev=<revision id>]
+  200 -> { success, segment: Segment }   (with rev: as it was just before that change)
+
+PATCH /api/videos/:videoId/segments/:segmentId/text
+  Body: { "edits": [ { "old", "new" } ] } or { "text": whole new text }, "note"?: string
+  // edits: each "old" must occur exactly once in the segment.
+  200 -> { success, changed, revision_id, segment: Segment }
+  422 -> { success: false, failed_edit, reason } (nothing applied), or an empty text.
+  409 if the segment changed during the edit (re-read and retry).
+
+GET /api/videos/:videoId/segments/:segmentId/history
+  200 -> { success, segment_id, text_edited_at,
+           revisions: [ { id, change: "edit"|"review", model, note, created_at } ] }
+
+PATCH /api/videos/:videoId
+  Body: any of { "title", "work_id": string|null, "review_enabled": boolean }
+  200 -> { success, video: Video }
+  // Turning review on queues nothing by itself; POST .../review does.
+
+POST /api/videos/:videoId/review   Body (optional): { "all"?: true } or { "segment_ids": [..] }
+  Without a body: queue the segments never reviewed (409 if review is off).
+  all / segment_ids: a one-off, already-reviewed segments included, even with
+  review off. Hand-edited segments are always skipped.
+  200 -> { success, queued, skipped_hand_edited, already_queued }
+
+POST /api/videos/:videoId/retry
+  Only a failed video (409 otherwise). A stored transcript is reused, so a
+  retry after transcription never pays ElevenLabs again.
+  202 -> { success, video: Video }
+
+DELETE /api/videos/:videoId
+  Deletes the video, its segments, their history and search entries. Review
+  records and spend are kept.
+  200 -> { success, segments_deleted }
+
+Search: segments are indexed in the same Meilisearch index as pages, with
+kind: "segment" (pages have kind: "page", or no kind if indexed before
+videos existed); filter kind != "segment" for pages only. A segment hit has segment_id (its file_id too), video_id (also its
+book_id), youtube_id, start_ms, segment_idx and book_title = the video title;
+page_number is null. Open it at https://youtu.be/<youtube_id>?t=<floor(start_ms/1000)>.
+POST /api/search/reindex (full rebuild) includes videos.
+
 ## Activity and usage (read-only)
 
 GET /api/ocr/prompt
@@ -332,11 +441,15 @@ GET /api/jobs
                   last_failed_at } ] },
     review: {
       in_flight: [ Batch ], waiting: [ { book_id, title, pages, retrying } ],
+      waiting_videos: [ { video_id, title, segments, retrying } ],
       recent: [ Batch ] } }
   Batch = { instance_id, batch_id, stage, instance_status, pages, reviewed,
+            segments, segments_reviewed,
             created_at, submitted_at, ended_at, anthropic_ended_at, checks, steps,
             request_counts: { processing, succeeded, errored, expired, canceled },
             changed, words_added, words_removed, errors, cost_usd, error }
+  // changed, words_*, errors and cost_usd cover the batch's pages and
+  // segments together.
   // failed: queue messages that ran out of retries (OCR of a page, applying
   // a page's review, a search rebuild step) and haven't been resolved by a
   // later success of the same page and kind: count, and the 10 newest by
@@ -358,16 +471,17 @@ GET /api/jobs
   // failed. recent: the last 10 finished batches.
 
 GET /api/spend[?days=<1-90, default 30>][&book=<bookId>]
-  What OCR and the Opus review cost, from a daily rollup (UTC days, today
+  What OCR, the Opus review and video transcription cost, from a daily rollup (UTC days, today
   included). Every billed call counts: OCR re-runs, fallbacks, failed calls
   that still produced tokens, and billed review results.
   200 -> { success, since_day, book_id, total_cost_usd,
-           by_model: [ { kind: "ocr"|"review", model, cost_usd, input_tokens, output_tokens,
+           by_model: [ { kind: "ocr"|"review"|"transcribe", model, cost_usd, input_tokens, output_tokens,
                          cache_creation_input_tokens, cache_read_input_tokens, calls, pages } ],
-           daily: [ { day, ocr_cost_usd, review_cost_usd } ],
-           top_books: [ { kind, book_id, title, cost_usd, pages } ] }
+           daily: [ { day, ocr_cost_usd, review_cost_usd, transcribe_cost_usd } ],
+           top_books: [ { kind, type: "book"|"video", book_id, title, cost_usd, pages } ] }
   // daily lists only days with spend, oldest first. top_books: the 5 costliest
-  // books per kind (empty with book=).
+  // books per kind (empty with book=). For a video (type "video", and every
+  // "transcribe" row) book_id is the video id; book= takes a video id too.
 
 GET /api/reviews/summary[?days=<1-90, default 30>][&book=<bookId>]
   Opus review totals over the window, for the usage dashboard.

@@ -30,6 +30,15 @@ export interface FakeMeili {
   docIds: string[];
 }
 
+// Stands in for YouTube's Data API: videos.list answers from `videos` (by
+// id), and every call is recorded.
+export interface FakeYoutube {
+  videos: Map<string, unknown>;
+  calls: string[];
+}
+
+const YOUTUBE_PREFIX = "/youtube";
+
 export interface Harness {
   fetch: (path: string, init?: RequestInit) => Promise<Response>;
   api: (path: string, init?: RequestInit) => Promise<Response>;
@@ -47,11 +56,13 @@ export interface Harness {
   // Lines the Worker logged since the last call (evlog wide events are JSON).
   logs: () => string[];
   meili: FakeMeili;
+  youtube: FakeYoutube;
   close: () => Promise<void>;
 }
 
 async function startFakeMeili(): Promise<{
   meili: FakeMeili;
+  youtube: FakeYoutube;
   server: Server;
 }> {
   const meili: FakeMeili = {
@@ -60,7 +71,16 @@ async function startFakeMeili(): Promise<{
     failing: false,
     docIds: [],
   };
+  const youtube: FakeYoutube = { videos: new Map(), calls: [] };
   const server = createServer((req, res) => {
+    if (req.url?.startsWith(YOUTUBE_PREFIX)) {
+      const url = new URL(req.url, "http://youtube.test");
+      youtube.calls.push(`${req.method} ${url.pathname}?${url.searchParams}`);
+      const item = youtube.videos.get(url.searchParams.get("id") ?? "");
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ items: item ? [item] : [] }));
+      return;
+    }
     let raw = "";
     req.on("data", (chunk) => {
       raw += chunk;
@@ -90,7 +110,7 @@ async function startFakeMeili(): Promise<{
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   meili.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { meili, server };
+  return { meili, youtube, server };
 }
 
 function migrationStatements(): { sql: string }[] {
@@ -104,7 +124,7 @@ function migrationStatements(): { sql: string }[] {
 }
 
 export async function startHarness(): Promise<Harness> {
-  const { meili, server: meiliServer } = await startFakeMeili();
+  const { meili, youtube, server: meiliServer } = await startFakeMeili();
   const server: TestHarness = createTestHarness({
     // Its own root, so no .dev.vars (real secrets) is ever loaded.
     root: join(API_DIR, "test/contract"),
@@ -132,6 +152,10 @@ export async function startHarness(): Promise<Harness> {
             CF_AIG_GATEWAY: "contract",
             MEILI_URL: meili.url,
             MEILI_KEY: "contract-meili-key",
+            YOUTUBE_API_URL: `${meili.url}${YOUTUBE_PREFIX}`,
+            YOUTUBE_API_KEY: "contract-youtube-key",
+            ELEVENLABS_API_URL: "http://127.0.0.1:9",
+            ELEVENLABS_API_KEY: "contract-elevenlabs-key",
           },
         },
       },
@@ -210,6 +234,7 @@ export async function startHarness(): Promise<Harness> {
       return lines;
     },
     meili,
+    youtube,
     close: async () => {
       await server.close();
       meiliServer.close();

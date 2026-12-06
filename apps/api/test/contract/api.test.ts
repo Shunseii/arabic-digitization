@@ -226,6 +226,17 @@ describe("public routes", () => {
         "GET /api/reviews/summary",
         "GET /api/spend",
         "GET /api/ocr/prompt",
+        "POST /api/videos",
+        "GET /api/videos",
+        "GET /api/videos/{videoId}",
+        "PATCH /api/videos/{videoId}",
+        "DELETE /api/videos/{videoId}",
+        "POST /api/videos/{videoId}/retry",
+        "POST /api/videos/{videoId}/review",
+        "GET /api/videos/{videoId}/segments",
+        "GET /api/videos/{videoId}/segments/{segmentId}",
+        "PATCH /api/videos/{videoId}/segments/{segmentId}/text",
+        "GET /api/videos/{videoId}/segments/{segmentId}/history",
         "POST /api/admin/ocr-runs/recompute-metrics",
       ].sort(),
     );
@@ -2751,6 +2762,7 @@ describe("search reindex and admin", () => {
       mode: "swap",
       indexed: null,
       books: message?.bookIds.length,
+      videos: 0,
     });
   });
 
@@ -2874,7 +2886,7 @@ describe("every API operation", () => {
         path: path.replace(/\{[^}]+\}/g, "x"),
       })),
     );
-    expect(operations.length).toBe(36);
+    expect(operations.length).toBe(47);
     for (const { method, path } of operations) {
       for (const headers of [{}, { Authorization: "Bearer wrong" }] as Record<
         string,

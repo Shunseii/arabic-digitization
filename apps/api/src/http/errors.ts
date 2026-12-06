@@ -23,6 +23,19 @@ export class Conflict extends Schema.Error<Conflict>("Conflict")(fields, {
   httpApiStatus: 409,
 }) {}
 
+// A video that was already added: its id, so the client can open it.
+export class VideoExists extends Schema.Error<VideoExists>("VideoExists")(
+  { ...fields, video_id: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
+// A well-formed request the server can't act on (not a YouTube link, a live
+// stream, a video over the length limit).
+export class Unprocessable extends Schema.Error<Unprocessable>("Unprocessable")(
+  fields,
+  { httpApiStatus: 422 },
+) {}
+
 export class UnsupportedMediaType extends Schema.Error<UnsupportedMediaType>(
   "UnsupportedMediaType",
 )(fields, { httpApiStatus: 415 }) {}
@@ -67,3 +80,5 @@ export const notFound = (error: string) =>
   new NotFound({ success: false, error });
 export const conflict = (error: string) =>
   new Conflict({ success: false, error });
+export const unprocessable = (error: string) =>
+  new Unprocessable({ success: false, error });

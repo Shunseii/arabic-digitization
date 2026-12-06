@@ -9,7 +9,10 @@ const DEFAULT_DAYS = 30;
 const MAX_DAYS = 90;
 const TOP_BOOKS = 5;
 
-const Kind = Schema.Literals(["ocr", "review"]);
+// transcribe: ElevenLabs, for lecture videos.
+const KINDS = ["ocr", "review", "transcribe"] as const;
+const Kind = Schema.Literals(KINDS);
+type Kind = (typeof KINDS)[number];
 
 const Totals = {
   cost_usd: Schema.Number,
@@ -31,17 +34,21 @@ const Daily = Schema.Struct({
   day: Schema.String,
   ocr_cost_usd: Schema.Number,
   review_cost_usd: Schema.Number,
+  transcribe_cost_usd: Schema.Number,
 });
 
 const TopBook = Schema.Struct({
   kind: Kind,
-  book_id: Schema.String,
+  book_id: Schema.String.annotate({
+    description: "A book id, or a video id (type 'video')",
+  }),
+  type: Schema.Literals(["book", "video"]),
   title: Schema.NullOr(Schema.String),
   cost_usd: Schema.Number,
   pages: Schema.Int,
 });
 
-// What OCR and the Opus review cost over a window, from the daily spend
+// What OCR, the Opus review and video transcription cost over a window, from the daily spend
 // rollup (spend_daily) only.
 export const Spend = HttpApiEndpoint.get("spend", "/api/spend", {
   query: {
@@ -54,7 +61,9 @@ export const Spend = HttpApiEndpoint.get("spend", "/api/spend", {
       }),
     ),
     book: Schema.optionalKey(
-      Schema.String.annotate({ description: "Only this book's spend" }),
+      Schema.String.annotate({
+        description: "Only this book's (or video's) spend",
+      }),
     ),
   },
   success: Schema.Struct({
@@ -67,7 +76,7 @@ export const Spend = HttpApiEndpoint.get("spend", "/api/spend", {
       description: "Days with any spend, oldest first",
     }),
     top_books: Schema.Array(TopBook).annotate({
-      description: `The ${TOP_BOOKS} costliest books per kind; empty when book is set`,
+      description: `The ${TOP_BOOKS} costliest books or videos per kind; empty when book is set`,
     }),
   }),
 }).annotate(OpenApi.Summary, "OCR and review spend over a time window");
@@ -78,7 +87,7 @@ const COLUMNS =
 interface SpendRow {
   day: string;
   book_id: string;
-  kind: "ocr" | "review";
+  kind: Kind;
   model: string;
   cost_usd: number;
   input_tokens: number;
@@ -93,7 +102,7 @@ interface Rollup {
   byModel: (typeof ByModel.Type)[];
   daily: (typeof Daily.Type)[];
   books: {
-    kind: "ocr" | "review";
+    kind: Kind;
     book_id: string;
     cost_usd: number;
     pages: number;
@@ -106,10 +115,7 @@ interface Rollup {
 // three times by three GROUP BYs (each of which D1 also bills for its sort).
 export function rollUp(rows: readonly SpendRow[]): Rollup {
   const models = new Map<string, typeof ByModel.Type>();
-  const days = new Map<
-    string,
-    { day: string; ocr_cost_usd: number; review_cost_usd: number }
-  >();
+  const days = new Map<string, typeof Daily.Type>();
   const books = new Map<string, Rollup["books"][number]>();
   for (const row of rows) {
     const modelKey = `${row.kind}:${row.model}`;
@@ -141,10 +147,12 @@ export function rollUp(rows: readonly SpendRow[]): Rollup {
       day: row.day,
       ocr_cost_usd: 0,
       review_cost_usd: 0,
+      transcribe_cost_usd: 0,
     };
-    if (row.kind === "ocr") day.ocr_cost_usd += row.cost_usd;
-    else day.review_cost_usd += row.cost_usd;
-    days.set(row.day, day);
+    days.set(row.day, {
+      ...day,
+      [`${row.kind}_cost_usd`]: day[`${row.kind}_cost_usd`] + row.cost_usd,
+    });
 
     const bookKey = `${row.kind}:${row.book_id}`;
     const book = books.get(bookKey) ?? {
@@ -163,7 +171,7 @@ export function rollUp(rows: readonly SpendRow[]): Rollup {
   return {
     byModel: [...models.values()].sort((a, b) => b.cost_usd - a.cost_usd),
     daily: [...days.values()].sort((a, b) => a.day.localeCompare(b.day)),
-    books: (["ocr", "review"] as const).flatMap((kind) =>
+    books: KINDS.flatMap((kind) =>
       sortedBooks.filter((book) => book.kind === kind).slice(0, TOP_BOOKS),
     ),
   };
@@ -195,16 +203,19 @@ export const spend: EndpointHandler<typeof Spend> = ({ query }) =>
     // (primary-key lookups).
     const topBooks = book === null ? rollup.books : [];
     const ids = [...new Set(topBooks.map((b) => b.book_id))];
-    const titles = new Map<string, string>();
+    const titles = new Map<string, { title: string; type: "book" | "video" }>();
     if (ids.length > 0) {
+      const placeholders = ids.map(() => "?").join(", ");
       const { results: rows } = yield* Effect.promise(() =>
         env.DB.prepare(
-          `SELECT id, title FROM books WHERE id IN (${ids.map(() => "?").join(", ")})`,
+          `SELECT id, title, 'book' AS type FROM books WHERE id IN (${placeholders})
+           UNION ALL
+           SELECT id, title, 'video' AS type FROM videos WHERE id IN (${placeholders})`,
         )
-          .bind(...ids)
-          .all<{ id: string; title: string }>(),
+          .bind(...ids, ...ids)
+          .all<{ id: string; title: string; type: "book" | "video" }>(),
       );
-      for (const row of rows) titles.set(row.id, row.title);
+      for (const row of rows) titles.set(row.id, row);
     }
 
     return respond({
@@ -218,7 +229,10 @@ export const spend: EndpointHandler<typeof Spend> = ({ query }) =>
         daily: rollup.daily,
         top_books: topBooks.map((b) => ({
           ...b,
-          title: titles.get(b.book_id) ?? null,
+          title: titles.get(b.book_id)?.title ?? null,
+          type:
+            titles.get(b.book_id)?.type ??
+            (b.kind === "transcribe" ? "video" : "book"),
         })),
       },
     });

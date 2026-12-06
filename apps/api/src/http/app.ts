@@ -57,6 +57,32 @@ import { scanSigned } from "../endpoints/scanSigned";
 import { SearchReindex, searchReindex } from "../endpoints/searchReindex";
 import { Spend, spend } from "../endpoints/spend";
 import { TagList, tagList } from "../endpoints/tagList";
+import {
+  SegmentFetch,
+  SegmentHistory,
+  SegmentList,
+  SegmentTextEdit,
+  segmentFetch,
+  segmentHistory,
+  segmentList,
+  segmentTextEdit,
+} from "../endpoints/videoSegments";
+import {
+  VideoCreate,
+  VideoDelete,
+  VideoFetch,
+  VideoList,
+  VideoRetry,
+  VideoReview,
+  VideoUpdate,
+  videoCreate,
+  videoDelete,
+  videoFetch,
+  videoList,
+  videoRetry,
+  videoReview,
+  videoUpdate,
+} from "../endpoints/videos";
 import { WorkCreate, workCreate } from "../endpoints/workCreate";
 import { WorkDelete, workDelete } from "../endpoints/workDelete";
 import { WorkFetch, workFetch } from "../endpoints/workFetch";
@@ -114,6 +140,22 @@ export const Api = HttpApi.make("api")
       FileReviews,
       FileImage,
       FileHighlight,
+    ),
+  )
+  // Lecture videos (YouTube, transcribed by ElevenLabs) and their segments.
+  .add(
+    HttpApiGroup.make("Videos").add(
+      VideoCreate,
+      VideoList,
+      VideoFetch,
+      VideoUpdate,
+      VideoDelete,
+      VideoRetry,
+      VideoReview,
+      SegmentList,
+      SegmentFetch,
+      SegmentTextEdit,
+      SegmentHistory,
     ),
   )
   // Search indexing (writes only; clients query Meilisearch directly with a
@@ -180,6 +222,21 @@ const FilesLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
     .handle("fileHighlight", fileHighlight),
 );
 
+const VideosLive = HttpApiBuilder.group(Api, "Videos", (handlers) =>
+  handlers
+    .handle("videoCreate", videoCreate)
+    .handle("videoList", videoList)
+    .handle("videoFetch", videoFetch)
+    .handle("videoUpdate", videoUpdate)
+    .handle("videoDelete", videoDelete)
+    .handle("videoRetry", videoRetry)
+    .handle("videoReview", videoReview)
+    .handle("segmentList", segmentList)
+    .handle("segmentFetch", segmentFetch)
+    .handle("segmentTextEdit", segmentTextEdit)
+    .handle("segmentHistory", segmentHistory),
+);
+
 const SearchLive = HttpApiBuilder.group(Api, "Search", (handlers) =>
   handlers.handle("searchReindex", searchReindex),
 );
@@ -225,6 +282,7 @@ const ApiLive = HttpApiBuilder.layer(Api, {
     BooksLive,
     WorksLive,
     FilesLive,
+    VideosLive,
     SearchLive,
     ActivityLive,
     AdminLive,

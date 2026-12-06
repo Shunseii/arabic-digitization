@@ -298,6 +298,7 @@ describe("GET /api/spend", () => {
       day: new Date(NOW).toISOString().slice(0, 10),
       ocr_cost_usd: expect.closeTo(BOOKS * 0.35, 9),
       review_cost_usd: expect.closeTo(2, 9),
+      transcribe_cost_usd: 0,
     });
     expect(body.by_model).toEqual([
       expect.objectContaining({

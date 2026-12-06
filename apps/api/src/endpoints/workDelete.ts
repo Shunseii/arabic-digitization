@@ -12,6 +12,7 @@ import { WorkDeleteMode } from "../types";
 //   delete:           cascade-delete every copy (R2 + file rows + book row +
 //                     search docs) via the shared deleteBook helper.
 // Tag links are removed either way; the tag vocabulary itself is left intact.
+// Lecture videos linked to the work are always unlinked, never deleted.
 export const WorkDelete = HttpApiEndpoint.delete(
   "workDelete",
   "/api/works/:workId",
@@ -50,6 +51,26 @@ export const workDelete: EndpointHandler<typeof WorkDelete> = ({
     );
     if (!work) return yield* notFound(`Work '${params.workId}' not found`);
 
+    const linkedVideos = yield* Effect.promise(async () => {
+      const { meta } = await env.DB.prepare(
+        "UPDATE videos SET work_id = NULL WHERE work_id = ?",
+      )
+        .bind(params.workId)
+        .run();
+      return meta.changes;
+    });
+
+    // Clear the copied work fields (work_name/author/tags) from the search
+    // chunks still carrying this work: unlinked copies and videos.
+    const clearSearchWorkFields = async () => {
+      if (!env.MEILI_URL || !env.MEILI_KEY) return;
+      try {
+        await clearWorkFields({ env, workId: params.workId });
+      } catch (err) {
+        console.error(`search sync failed for work ${params.workId}: ${err}`);
+      }
+    };
+
     const affected = yield* Effect.promise(async () => {
       const { results: copies } = await env.DB.prepare(
         "SELECT id FROM books WHERE work_id = ?",
@@ -64,21 +85,15 @@ export const workDelete: EndpointHandler<typeof WorkDelete> = ({
         for (const b of copies) {
           if (await deleteBook({ env, bookId: b.id })) deleted++;
         }
+        if (linkedVideos > 0) await clearSearchWorkFields();
         return deleted;
       }
 
-      // Unlink: copies survive, flattened. Clear the FK, then clear the copied
-      // work fields (work_name/author/tags) from their search chunks.
+      // Unlink: copies survive, flattened.
       await env.DB.prepare("UPDATE books SET work_id = NULL WHERE work_id = ?")
         .bind(params.workId)
         .run();
-      if (env.MEILI_URL && env.MEILI_KEY && copies.length > 0) {
-        try {
-          await clearWorkFields({ env, workId: params.workId });
-        } catch (err) {
-          console.error(`search sync failed for work ${params.workId}: ${err}`);
-        }
-      }
+      if (copies.length + linkedVideos > 0) await clearSearchWorkFields();
       return copies.length;
     });
 

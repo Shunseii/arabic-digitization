@@ -171,26 +171,30 @@ function countingQueue(queue: Queue): Queue {
   } as unknown as Queue;
 }
 
-// The harness runs no Workflow: the review Workflow binding is a fake that
+// The harness runs no Workflow: each Workflow binding is a fake that
 // records creates and, like the real one, rejects an id already taken.
-const reviewInstances = new Set<string>();
+function fakeWorkflow(): Workflow {
+  const instances = new Set<string>();
+  return {
+    create: async ({ id }: { id: string; params?: unknown }) => {
+      const duplicate = instances.has(id);
+      operations.push({
+        kind: "workflow.create",
+        detail: duplicate ? `${id} (duplicate)` : id,
+      });
+      if (duplicate) {
+        throw new Error(
+          `Instance with id ${id} already exists (instance.already_exists)`,
+        );
+      }
+      instances.add(id);
+      return { id };
+    },
+  } as unknown as Workflow;
+}
 
-const fakeReviewWorkflow = {
-  create: async ({ id }: { id: string; params?: unknown }) => {
-    const duplicate = reviewInstances.has(id);
-    operations.push({
-      kind: "workflow.create",
-      detail: duplicate ? `${id} (duplicate)` : id,
-    });
-    if (duplicate) {
-      throw new Error(
-        `Instance with id ${id} already exists (instance.already_exists)`,
-      );
-    }
-    reviewInstances.add(id);
-    return { id };
-  },
-} as unknown as Workflow;
+const fakeReviewWorkflow = fakeWorkflow();
+const fakeVideoWorkflow = fakeWorkflow();
 
 async function handleTestRoute({
   request,
@@ -280,6 +284,7 @@ export default {
       HIGHLIGHT_CACHE: countingKv(env.HIGHLIGHT_CACHE),
       OCR_Q: countingQueue(env.OCR_Q),
       REVIEW_WORKFLOW: fakeReviewWorkflow,
+      VIDEO_WORKFLOW: fakeVideoWorkflow,
     };
     return worker.fetch(request, counted, ctx);
   },
