@@ -21,10 +21,11 @@ import {
   swapIndexes,
 } from "./lib/meili";
 import { OCR_TRIGGERS, type OcrTrigger } from "./lib/ocrRuns";
-import { reindexBook } from "./lib/reindex";
+import { reindexBook, reindexVideoSegments } from "./lib/reindex";
 import { effectLogger, toEvlogError } from "./logging";
 import { transcribe } from "./ocr";
 import { applyReview } from "./review/apply";
+import { applySegmentReview } from "./review/applySegment";
 import { isReviewApply, type ReviewApplyMessage } from "./review/message";
 
 // Message enqueued for OCR; the consumer transcribes the file. `trigger` says
@@ -35,15 +36,22 @@ export interface OcrMessage {
   trigger?: OcrTrigger;
 }
 
-// A step in a full search rebuild. Each message reindexes one book into the
-// staging index, then chains the next; the final step atomically swaps staging
-// into the live index. Sequential + one book per message keeps every invocation
-// under the Worker's CPU/subrequest/memory limits, and the live index is only
-// ever replaced by an atomic swap — never cleared mid-rebuild.
+// A step in a full search rebuild. Each message reindexes one book (or one
+// run of a lecture video's segments) into the staging index, then chains the
+// next; the final step atomically swaps staging into the live index.
+// Sequential + one book per message keeps every invocation under the
+// Worker's CPU/subrequest/memory limits, and the live index is only ever
+// replaced by an atomic swap — never cleared mid-rebuild.
+//
+// `cursor` walks bookIds, then videoIds (cursor - bookIds.length); within a
+// video, segmentFrom is the next segment idx. Messages queued before videos
+// existed have no videoIds.
 export interface ReindexMessage {
   kind: "reindex_chain";
   bookIds: string[];
   cursor: number;
+  videoIds?: string[];
+  segmentFrom?: number;
 }
 
 export type QueueMessage = OcrMessage | ReindexMessage | ReviewApplyMessage;
@@ -63,8 +71,46 @@ function triggerOf(body: OcrMessage): OcrTrigger | null {
   return OCR_TRIGGERS.find((t) => t === body.trigger) ?? null;
 }
 
-// Process one book of a rebuild into the staging index, then either chain the
-// next book or, on the last, swap staging over live and drop the old data.
+// Index this step's book or video run into staging. Returns the next
+// segment idx when the same video has more, else null.
+async function reindexStep({
+  env,
+  body,
+  log,
+}: {
+  env: Env;
+  body: ReindexMessage;
+  log: AuditableLogger;
+}): Promise<number | null> {
+  const { bookIds, cursor, videoIds = [] } = body;
+  const bookId = bookIds[cursor];
+  if (bookId !== undefined) {
+    log.set({ book_id: bookId, reindex: { cursor, books: bookIds.length } });
+    await reindexBook({ env, bookId, index: STAGING_INDEX });
+    return null;
+  }
+  const videoId = videoIds[cursor - bookIds.length];
+  if (videoId === undefined) return null;
+  const fromIdx = body.segmentFrom ?? 0;
+  log.set({
+    video_id: videoId,
+    reindex: {
+      cursor,
+      books: bookIds.length,
+      videos: videoIds.length,
+      from: fromIdx,
+    },
+  });
+  return reindexVideoSegments({
+    env,
+    videoId,
+    fromIdx,
+    index: STAGING_INDEX,
+  });
+}
+
+// Process one step of a rebuild into the staging index, then either chain the
+// next step or, on the last, swap staging over live and drop the old data.
 async function handleReindexStep({
   msg,
   env,
@@ -74,31 +120,29 @@ async function handleReindexStep({
   env: Env;
   log: AuditableLogger;
 }): Promise<void> {
-  const { bookIds, cursor } = msg.body;
-  const bookId = bookIds[cursor];
-  if (bookId === undefined) {
+  const body = msg.body;
+  const total = body.bookIds.length + (body.videoIds?.length ?? 0);
+  if (body.cursor >= total) {
     msg.ack();
     return;
   }
-  log.set({ book_id: bookId, reindex: { cursor, books: bookIds.length } });
   try {
-    await reindexBook({ env, bookId, index: STAGING_INDEX });
-    if (cursor + 1 < bookIds.length) {
-      await env.OCR_Q.send({
-        kind: "reindex_chain",
-        bookIds,
-        cursor: cursor + 1,
-      });
+    const segmentFrom = await reindexStep({ env, body, log });
+    if (segmentFrom !== null) {
+      await env.OCR_Q.send({ ...body, segmentFrom });
+    } else if (body.cursor + 1 < total) {
+      const { segmentFrom: _done, ...rest } = body;
+      await env.OCR_Q.send({ ...rest, cursor: body.cursor + 1 });
     } else {
-      // All books built into staging → flip it live in one atomic step, then
+      // Everything built into staging → flip it live in one atomic step, then
       // delete the now-stale index (which holds the previous live data).
       await swapIndexes({ env, a: LIVE_INDEX, b: STAGING_INDEX });
       await deleteIndex({ env, index: STAGING_INDEX });
     }
     msg.ack();
   } catch (err) {
-    // Retry this same book (reindexBook is idempotent per book). A persistent
-    // failure just stalls the chain with no swap — the live index is untouched.
+    // Retry this same step (each is idempotent). A persistent failure just
+    // stalls the chain with no swap — the live index is untouched.
     log.error(err instanceof Error ? err : String(err));
     msg.retry({ delaySeconds: 30 });
   }
@@ -263,7 +307,10 @@ export function processReviewMessage(
   const { body } = msg;
   return Effect.gen(function* () {
     const log = yield* useLogger();
-    const status = yield* applyReview(body);
+    const status =
+      body.target === "segment"
+        ? yield* applySegmentReview(body)
+        : yield* applyReview(body);
     log.set({ review: { status } });
     msg.ack();
   }).pipe(

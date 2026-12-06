@@ -1,8 +1,10 @@
 // The Opus review of one Message Batch, as a Cloudflare Workflow. The cron
 // (review/cron.ts) starts an instance when pages are waiting; the instance:
 //
-//   select       claim up to 100 waiting pages, open the review_batches row
-//   prepare-N    build their requests into R2, 25 pages per step
+//   select       claim up to 100 waiting pages and 300 lecture video
+//                segments, open the review_batches row
+//   prepare-N    build their requests into R2, 25 pages (then 100 segments)
+//                per step
 //   submit       create the batch and put its id on the row (stage
 //                'processing'); a retry adopts a batch an earlier attempt
 //                created instead of creating another
@@ -34,12 +36,15 @@ import {
   abandonForeignBatch,
   type BatchCheck,
   checkBatch,
-  claimPages,
+  claimItems,
   dispatchApplies,
   endBatch,
   finalizeBatch,
+  normalizeClaimed,
   PREPARE_CHUNK_PAGES,
+  PREPARE_CHUNK_SEGMENTS,
   preparePart,
+  prepareSegmentPart,
   releaseClaims,
   storeResults,
   submitBatch,
@@ -81,23 +86,29 @@ function toWorkflowError(failure: unknown): unknown {
   }
 }
 
-// Run one step's program: transient failures are retried briefly in place,
-// then whatever is left is classified for the Workflow.
-async function runIn<A, E extends StepError>({
+// Run one step's program: transient failures are retried briefly in place
+// (unless `retryInStep` is off, for a call so long that the Workflow's own
+// step retry should take over), then whatever is left is classified for the
+// Workflow.
+export async function runIn<A, E extends StepError>({
   layer,
   program,
+  retryInStep = true,
 }: {
   layer: Layer.Layer<AppServices>;
   program: Effect.Effect<A, E, AppServices>;
+  retryInStep?: boolean;
 }): Promise<A> {
   const exit = await Effect.runPromiseExit(
-    retryTransient({ effect: program }).pipe(Effect.provide(layer)),
+    (retryInStep ? retryTransient({ effect: program }) : program).pipe(
+      Effect.provide(layer),
+    ),
   );
   if (Exit.isSuccess(exit)) return exit.value;
   throw toWorkflowError(Cause.squash(exit.cause));
 }
 
-const describe = (error: unknown) =>
+export const describe = (error: unknown) =>
   error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 
 export class ReviewWorkflow extends WorkflowEntrypoint<Env, ReviewParams> {
@@ -112,12 +123,13 @@ export class ReviewWorkflow extends WorkflowEntrypoint<Env, ReviewParams> {
     ) => runIn({ layer, program });
 
     try {
-      const fileIds = await step.do("select", () =>
-        run(claimPages(instanceId)),
+      const { fileIds, segmentIds } = normalizeClaimed(
+        await step.do("select", () => run(claimItems(instanceId))),
       );
       let pages = 0;
-      const parts = Math.ceil(fileIds.length / PREPARE_CHUNK_PAGES);
-      for (let index = 0; index < parts; index++) {
+      let segments = 0;
+      const pageParts = Math.ceil(fileIds.length / PREPARE_CHUNK_PAGES);
+      for (let index = 0; index < pageParts; index++) {
         const chunk = fileIds.slice(
           index * PREPARE_CHUNK_PAGES,
           (index + 1) * PREPARE_CHUNK_PAGES,
@@ -127,8 +139,24 @@ export class ReviewWorkflow extends WorkflowEntrypoint<Env, ReviewParams> {
         );
         pages += prepared.pages;
       }
-      if (pages === 0) {
-        if (fileIds.length > 0) {
+      // Lecture video segments follow the pages, in parts numbered on.
+      const segmentParts = Math.ceil(
+        segmentIds.length / PREPARE_CHUNK_SEGMENTS,
+      );
+      for (let chunkIndex = 0; chunkIndex < segmentParts; chunkIndex++) {
+        const index = pageParts + chunkIndex;
+        const chunk = segmentIds.slice(
+          chunkIndex * PREPARE_CHUNK_SEGMENTS,
+          (chunkIndex + 1) * PREPARE_CHUNK_SEGMENTS,
+        );
+        const prepared = await step.do(`prepare-${index}`, () =>
+          run(prepareSegmentPart({ instanceId, index, segmentIds: chunk })),
+        );
+        segments += prepared.segments ?? 0;
+      }
+      const parts = pageParts + segmentParts;
+      if (pages + segments === 0) {
+        if (fileIds.length + segmentIds.length > 0) {
           await step.do("release", () =>
             run(
               releaseClaims({ instanceId, retry: false }).pipe(
@@ -143,7 +171,7 @@ export class ReviewWorkflow extends WorkflowEntrypoint<Env, ReviewParams> {
       const { batchId, submittedAt } = await step.do(
         "submit",
         SUBMIT_RETRIES,
-        () => run(submitBatch({ instanceId, parts, pages })),
+        () => run(submitBatch({ instanceId, parts, pages, segments })),
       );
 
       const { last: check, checks } = await pollUntilEnded<BatchCheck>({

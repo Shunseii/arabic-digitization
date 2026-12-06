@@ -196,12 +196,12 @@ export function readBatchResult({
 // An invalid request fails the same way every time, and a result type this
 // code doesn't know won't change on a retry; anything else that errored
 // (api_error, overloaded_error, an unreadable line, ...) is worth another try.
-const PERMANENT_ERROR_TYPES = new Set([
+export const PERMANENT_ERROR_TYPES = new Set([
   "invalid_request_error",
   UNKNOWN_RESULT_TYPE,
 ]);
 
-function readUsage(message: unknown): ReviewUsage {
+export function readUsage(message: unknown): ReviewUsage {
   const usage =
     isRecord(message) && isRecord(message.usage) ? message.usage : {};
   const count = (name: string) => numberOrNull(usage[name]) ?? 0;
@@ -213,7 +213,7 @@ function readUsage(message: unknown): ReviewUsage {
   };
 }
 
-const NO_USAGE: ReviewUsage = {
+export const NO_USAGE: ReviewUsage = {
   inputTokens: 0,
   cacheCreationInputTokens: 0,
   cacheReadInputTokens: 0,

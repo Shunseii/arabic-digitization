@@ -21,6 +21,7 @@ import {
 } from "../effect/services";
 import { REVIEW_MODEL } from "../lib/cost";
 import { sha256Hex } from "../lib/ocrRuns";
+import { parseStoredIndexes, splitWords } from "../videos/align";
 import {
   DEFAULT_REVIEW_EFFORT,
   isValidCustomId,
@@ -30,11 +31,22 @@ import {
   reviewCustomId,
 } from "./message";
 import { reviewRequestParams } from "./prompt";
+import {
+  firstSentence,
+  lastSentence,
+  SEGMENT_REVIEW_EFFORT,
+  segmentReviewRequestParams,
+} from "./segmentPrompt";
 
 // Pages per batch. Keeps a batch's results (a few KB per page) small enough
 // to index in one step, and bounds what one batch can spend (~$6 at medium
 // effort on older OCR text).
 export const REVIEW_BATCH_PAGES = 100;
+// Lecture video segments per batch, on top of the pages: a segment is a short
+// text-only request, so a 2-hour lecture (~100 segments) fits one batch.
+export const REVIEW_BATCH_SEGMENTS = 300;
+// Segments per prepare step: their text is in D1, so no R2 read or signing.
+export const PREPARE_CHUNK_SEGMENTS = 100;
 // Pages read, signed and serialized per prepare step, to stay well inside the
 // Free plan's 10 ms CPU per step.
 export const PREPARE_CHUNK_PAGES = 25;
@@ -53,24 +65,47 @@ export const reviewKeys = (instanceId: string) => {
 
 // ---- select ------------------------------------------------------------------
 
-// Claim up to REVIEW_BATCH_PAGES waiting pages for this instance and open its
-// review_batches row (stage 'preparing'). A retry returns the pages the first
-// attempt claimed instead of claiming more.
-export function claimPages(
+export interface Claimed {
+  fileIds: string[];
+  segmentIds: string[];
+}
+
+// The select step's result. Instances started before segments existed stored
+// a bare list of page ids, which a replay hands back as it was.
+export const normalizeClaimed = (claimed: Claimed | string[]): Claimed =>
+  Array.isArray(claimed) ? { fileIds: claimed, segmentIds: [] } : claimed;
+
+// Claim up to REVIEW_BATCH_PAGES waiting pages and REVIEW_BATCH_SEGMENTS
+// waiting video segments for this instance and open its review_batches row
+// (stage 'preparing'). A retry returns what the first attempt claimed
+// instead of claiming more.
+export function claimItems(
   instanceId: string,
-): Effect.Effect<string[], StorageError, Database | WallClock> {
+): Effect.Effect<Claimed, StorageError, Database | WallClock> {
   return Effect.gen(function* () {
     const db = yield* Database;
     const clock = yield* WallClock;
-    const claimed = statement(
+    const claimedPages = statement(
       "SELECT file_id FROM review_queue WHERE instance_id = ? ORDER BY queued_at, file_id",
       [instanceId],
     );
-    let fileIds = (yield* db.all<{ file_id: string }>(claimed)).map(
-      (r) => r.file_id,
+    const claimedSegments = statement(
+      "SELECT segment_id FROM segment_review_queue WHERE instance_id = ? ORDER BY queued_at, segment_id",
+      [instanceId],
     );
-    if (fileIds.length === 0) {
-      yield* db.run(
+    const read = () =>
+      Effect.all([
+        db.all<{ file_id: string }>(claimedPages),
+        db.all<{ segment_id: string }>(claimedSegments),
+      ]).pipe(
+        Effect.map(([pages, segments]) => ({
+          fileIds: pages.map((r) => r.file_id),
+          segmentIds: segments.map((r) => r.segment_id),
+        })),
+      );
+    let claimed = yield* read();
+    if (claimed.fileIds.length === 0 && claimed.segmentIds.length === 0) {
+      yield* db.batch([
         statement(
           `UPDATE review_queue SET instance_id = ?
             WHERE file_id IN (SELECT file_id FROM review_queue
@@ -78,23 +113,40 @@ export function claimPages(
                                ORDER BY queued_at, file_id LIMIT ?)`,
           [instanceId, REVIEW_BATCH_PAGES],
         ),
-      );
-      fileIds = (yield* db.all<{ file_id: string }>(claimed)).map(
-        (r) => r.file_id,
-      );
+        statement(
+          `UPDATE segment_review_queue SET instance_id = ?
+            WHERE segment_id IN (SELECT segment_id FROM segment_review_queue
+                                  WHERE instance_id IS NULL
+                                  ORDER BY queued_at, segment_id LIMIT ?)`,
+          [instanceId, REVIEW_BATCH_SEGMENTS],
+        ),
+      ]);
+      claimed = yield* read();
     }
-    if (fileIds.length > 0) {
+    if (claimed.fileIds.length > 0 || claimed.segmentIds.length > 0) {
       yield* db.run(
         statement(
-          `INSERT OR IGNORE INTO review_batches (instance_id, created_at, model, pages, stage)
-           VALUES (?, ?, ?, ?, 'preparing')`,
-          [instanceId, clock.now(), REVIEW_MODEL, fileIds.length],
+          `INSERT OR IGNORE INTO review_batches (instance_id, created_at, model, pages, segments, stage)
+           VALUES (?, ?, ?, ?, ?, 'preparing')`,
+          [
+            instanceId,
+            clock.now(),
+            REVIEW_MODEL,
+            claimed.fileIds.length,
+            claimed.segmentIds.length,
+          ],
         ),
       );
     }
-    return fileIds;
+    return claimed;
   });
 }
+
+// claimItems, for the pages only.
+export const claimPages = (
+  instanceId: string,
+): Effect.Effect<string[], StorageError, Database | WallClock> =>
+  claimItems(instanceId).pipe(Effect.map((claimed) => claimed.fileIds));
 
 // Moves the instance's review_batches row to a stage that ends it early.
 export function endBatch({
@@ -120,7 +172,10 @@ export function endBatch({
 
 // ---- prepare -------------------------------------------------------------------
 
+// A page, or with target 'segment' a lecture video segment (fileId is then
+// the segment id and bookId the video id).
 export interface ManifestEntry {
+  target?: "segment";
   fileId: string;
   bookId: string;
   effort: ReviewEffort;
@@ -131,6 +186,8 @@ export interface ManifestEntry {
 
 export interface PreparedPart {
   pages: number;
+  // Absent in results stored before segments existed.
+  segments?: number;
   dropped: number;
 }
 
@@ -237,6 +294,150 @@ export function preparePart({
   });
 }
 
+interface SegmentCandidateRow {
+  id: string;
+  video_id: string;
+  idx: number;
+  text: string;
+  uncertain: string | null;
+  text_edited_at: number | null;
+  chapter_idx: number | null;
+  video_title: string;
+  chapters: string | null;
+  review_enabled: number;
+  attempts: number | null;
+  requested: number | null;
+}
+
+const chapterTitle = ({
+  chapters,
+  index,
+}: {
+  chapters: string | null;
+  index: number | null;
+}): string | null => {
+  if (!chapters || index === null) return null;
+  const parsed = JSON.parse(chapters) as { title: string }[];
+  return parsed[index]?.title || null;
+};
+
+// Build the requests for one chunk of the claimed segments, like preparePart
+// does for pages: text only, with the uncertain words as hints and the
+// sentence before and after as context. Segments no longer eligible (gone,
+// hand-edited, empty, or their video's review switched off) leave the queue.
+export function prepareSegmentPart({
+  instanceId,
+  index,
+  segmentIds,
+}: {
+  instanceId: string;
+  index: number;
+  segmentIds: readonly string[];
+}): Effect.Effect<PreparedPart, StorageError, Database | Bucket> {
+  return Effect.gen(function* () {
+    const db = yield* Database;
+    const bucket = yield* Bucket;
+    const keys = reviewKeys(instanceId);
+    const placeholders = segmentIds.map(() => "?").join(", ");
+    const rows = yield* db.all<SegmentCandidateRow>(
+      statement(
+        `SELECT s.id, s.video_id, s.idx, s.text, s.uncertain, s.text_edited_at, s.chapter_idx,
+                v.title AS video_title, v.chapters, v.review_enabled, q.attempts, q.requested
+           FROM video_segments s JOIN videos v ON v.id = s.video_id
+           LEFT JOIN segment_review_queue q ON q.segment_id = s.id
+          WHERE s.id IN (${placeholders})`,
+        [...segmentIds],
+      ),
+    );
+    const eligible = rows.filter(
+      (row) =>
+        row.text.trim() !== "" &&
+        row.text_edited_at === null &&
+        (row.review_enabled === 1 || row.requested === 1) &&
+        isValidCustomId(reviewCustomId({ instanceId, fileId: row.id })),
+    );
+    const neighbours = new Map<string, string>();
+    if (eligible.length > 0) {
+      const wanted = eligible.flatMap((row) => [
+        [row.video_id, row.idx - 1],
+        [row.video_id, row.idx + 1],
+      ]);
+      const found = yield* db.all<{
+        video_id: string;
+        idx: number;
+        text: string;
+      }>(
+        statement(
+          `SELECT video_id, idx, text FROM video_segments
+            WHERE (video_id, idx) IN (VALUES ${wanted.map(() => "(?, ?)").join(", ")})`,
+          wanted.flat(),
+        ),
+      );
+      for (const row of found) {
+        neighbours.set(`${row.video_id}:${row.idx}`, row.text);
+      }
+    }
+
+    const requests: string[] = [];
+    const manifest: ManifestEntry[] = [];
+    for (const row of eligible) {
+      const words = splitWords(row.text);
+      const uncertainWords = [
+        ...new Set(
+          parseStoredIndexes(row.uncertain).flatMap((i) => {
+            const word = words[i];
+            return word ? [word] : [];
+          }),
+        ),
+      ];
+      const before = neighbours.get(`${row.video_id}:${row.idx - 1}`);
+      const after = neighbours.get(`${row.video_id}:${row.idx + 1}`);
+      requests.push(
+        JSON.stringify({
+          custom_id: reviewCustomId({ instanceId, fileId: row.id }),
+          params: segmentReviewRequestParams({
+            text: row.text,
+            uncertainWords,
+            videoTitle: row.video_title,
+            chapterTitle: chapterTitle({
+              chapters: row.chapters,
+              index: row.chapter_idx,
+            }),
+            before: before ? lastSentence(before) : null,
+            after: after ? firstSentence(after) : null,
+          }),
+        }),
+      );
+      manifest.push({
+        target: "segment",
+        fileId: row.id,
+        bookId: row.video_id,
+        effort: SEGMENT_REVIEW_EFFORT,
+        textSha: yield* Effect.promise(() => sha256Hex(row.text)),
+        attempt: row.attempts ?? 0,
+        requested: row.requested === 1,
+      });
+    }
+
+    const sent = new Set(manifest.map((entry) => entry.fileId));
+    const dropped = segmentIds.filter((id) => !sent.has(id));
+    if (dropped.length > 0) {
+      yield* db.run(
+        statement(
+          `DELETE FROM segment_review_queue WHERE instance_id = ? AND segment_id IN (${dropped.map(() => "?").join(", ")})`,
+          [instanceId, ...dropped],
+        ),
+      );
+    }
+    yield* bucket.putText({ key: keys.part(index), text: requests.join(",") });
+    yield* bucket.putText({
+      key: keys.manifest(index),
+      text: JSON.stringify(manifest),
+    });
+    return { pages: 0, segments: manifest.length, dropped: dropped.length };
+  });
+}
+
 // ---- submit ----------------------------------------------------------------------
 
 // Clock skew allowed between our submit_attempted_at and Anthropic's
@@ -308,10 +509,12 @@ export function submitBatch({
   instanceId,
   parts,
   pages,
+  segments = 0,
 }: {
   instanceId: string;
   parts: number;
   pages: number;
+  segments?: number;
 }): Effect.Effect<
   Submitted,
   StorageError | TransportError,
@@ -335,13 +538,14 @@ export function submitBatch({
     if (row?.stage === "submitting" && row.submit_attempted_at !== null) {
       const own = yield* findOwnBatch({
         attemptedAt: row.submit_attempted_at,
-        pages,
+        pages: pages + segments,
       });
       if (own) {
         yield* recordBatch({
           instanceId,
           batchId: own.id,
           pages,
+          segments,
           submittedAt: own.createdAt,
         });
         return { batchId: own.id, submittedAt: own.createdAt };
@@ -364,7 +568,7 @@ export function submitBatch({
       `{"requests":[${fragments.join(",")}]}`,
     );
     const submittedAt = clock.now();
-    yield* recordBatch({ instanceId, batchId, pages, submittedAt });
+    yield* recordBatch({ instanceId, batchId, pages, segments, submittedAt });
     return { batchId, submittedAt };
   });
 }
@@ -375,11 +579,13 @@ export function recordBatch({
   batchId,
   instanceId,
   pages,
+  segments = 0,
   submittedAt,
 }: {
   batchId: string;
   instanceId: string;
   pages: number;
+  segments?: number;
   submittedAt: number;
 }): Effect.Effect<void, StorageError, Database> {
   return Effect.gen(function* () {
@@ -387,9 +593,9 @@ export function recordBatch({
     yield* db.run(
       statement(
         `UPDATE review_batches
-            SET batch_id = ?, pages = ?, stage = 'processing', submitted_at = ?
+            SET batch_id = ?, pages = ?, segments = ?, stage = 'processing', submitted_at = ?
           WHERE instance_id = ?`,
-        [batchId, pages, submittedAt, instanceId],
+        [batchId, pages, segments, submittedAt, instanceId],
       ),
     );
   });
@@ -585,15 +791,27 @@ export function releaseClaims({
 }): Effect.Effect<void, StorageError, Database> {
   return Effect.gen(function* () {
     const db = yield* Database;
-    yield* db.run(
+    yield* db.batch(
       retry
-        ? statement(
-            "UPDATE review_queue SET instance_id = NULL WHERE instance_id = ?",
-            [instanceId],
-          )
-        : statement("DELETE FROM review_queue WHERE instance_id = ?", [
-            instanceId,
-          ]),
+        ? [
+            statement(
+              "UPDATE review_queue SET instance_id = NULL WHERE instance_id = ?",
+              [instanceId],
+            ),
+            statement(
+              "UPDATE segment_review_queue SET instance_id = NULL WHERE instance_id = ?",
+              [instanceId],
+            ),
+          ]
+        : [
+            statement("DELETE FROM review_queue WHERE instance_id = ?", [
+              instanceId,
+            ]),
+            statement(
+              "DELETE FROM segment_review_queue WHERE instance_id = ?",
+              [instanceId],
+            ),
+          ],
     );
   });
 }
@@ -662,6 +880,7 @@ export function dispatchApplies({
         const customId = reviewCustomId({ instanceId, fileId: entry.fileId });
         return {
           kind: "review_apply",
+          ...(entry.target ? { target: entry.target } : {}),
           batchId,
           fileId: entry.fileId,
           customId,
@@ -721,13 +940,14 @@ export function finalizeBatch({
 
 // ---- cron ------------------------------------------------------------------------
 
-// Waiting pages no instance has claimed yet.
+// Waiting pages and segments no instance has claimed yet.
 export function countPending(): Effect.Effect<number, StorageError, Database> {
   return Effect.gen(function* () {
     const db = yield* Database;
     const row = yield* db.first<{ n: number }>(
       statement(
-        "SELECT COUNT(*) AS n FROM review_queue WHERE instance_id IS NULL",
+        `SELECT (SELECT COUNT(*) FROM review_queue WHERE instance_id IS NULL)
+              + (SELECT COUNT(*) FROM segment_review_queue WHERE instance_id IS NULL) AS n`,
       ),
     );
     return row?.n ?? 0;

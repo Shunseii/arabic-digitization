@@ -36,6 +36,9 @@ export const isValidCustomId = (customId: string) =>
 
 export interface ReviewApplyMessage {
   kind: "review_apply";
+  // 'segment' for a lecture video segment (review/applySegment.ts): fileId
+  // is then the segment id and bookId the video id. Absent for a page.
+  target?: "segment";
   batchId: string;
   fileId: string;
   // The page's custom_id in the batch (reviewCustomId).

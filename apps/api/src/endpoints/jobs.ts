@@ -74,6 +74,12 @@ const ReviewBatch = Schema.Struct({
   reviewed: Schema.Int.annotate({
     description: "Pages whose review has been recorded",
   }),
+  segments: Schema.Int.annotate({
+    description: "Lecture video segments in the batch",
+  }),
+  segments_reviewed: Schema.Int.annotate({
+    description: "Segments whose review has been recorded",
+  }),
   created_at: Schema.Int,
   submitted_at: Schema.NullOr(Schema.Int),
   ended_at: Schema.NullOr(Schema.Int).annotate({
@@ -92,7 +98,7 @@ const ReviewBatch = Schema.Struct({
   }),
   request_counts: RequestCounts,
   changed: Schema.Int.annotate({
-    description: "Pages whose review changed the text",
+    description: "Pages and segments whose review changed the text",
   }),
   words_added: Schema.Int.annotate({
     description:
@@ -100,9 +106,12 @@ const ReviewBatch = Schema.Struct({
   }),
   words_removed: Schema.Int,
   errors: Schema.Int.annotate({
-    description: "Pages that ended without a review (failed or retried)",
+    description:
+      "Pages and segments that ended without a review (failed or retried)",
   }),
-  cost_usd: Schema.Number,
+  cost_usd: Schema.Number.annotate({
+    description: "Pages and segments together",
+  }),
   error: Schema.NullOr(Schema.String),
 });
 
@@ -128,6 +137,13 @@ const FailedMessage = Schema.Struct({
 
 // Newest unresolved failed messages listed.
 const FAILED_SHOWN = 10;
+
+const WaitingVideo = Schema.Struct({
+  video_id: Schema.String,
+  title: Schema.String,
+  segments: Schema.Int,
+  retrying: Schema.Int,
+});
 
 const WaitingBook = Schema.Struct({
   book_id: Schema.String,
@@ -161,6 +177,9 @@ export const Jobs = HttpApiEndpoint.get("jobs", "/api/jobs", {
     review: Schema.Struct({
       in_flight: Schema.Array(ReviewBatch),
       waiting: Schema.Array(WaitingBook),
+      waiting_videos: Schema.Array(WaitingVideo).annotate({
+        description: "Lecture videos with segments waiting for a batch",
+      }),
       recent: Schema.Array(ReviewBatch),
     }),
   }),
@@ -203,6 +222,7 @@ interface BatchRow {
   batch_id: string | null;
   stage: string;
   pages: number;
+  segments: number;
   created_at: number;
   submitted_at: number | null;
   ended_at: number | null;
@@ -256,6 +276,7 @@ export const jobs: EndpointHandler<typeof Jobs> = () =>
       waitingRows,
       failedCountRows,
       failedRows,
+      waitingVideoRows,
     ] = yield* Effect.promise(() =>
       env.DB.batch([
         // Per-book counters kept by triggers (migration 0005): no files scan.
@@ -291,7 +312,7 @@ export const jobs: EndpointHandler<typeof Jobs> = () =>
               LIMIT ?`,
         ).bind(RECENT_RUNS, recentSince, PROBLEM_PAGES),
         env.DB.prepare(
-          `SELECT instance_id, batch_id, stage, pages, created_at, submitted_at,
+          `SELECT instance_id, batch_id, stage, pages, segments, created_at, submitted_at,
                     ended_at, anthropic_ended_at, checks, steps, processing, succeeded,
                     errored, expired, canceled, error
                FROM review_batches ORDER BY created_at DESC LIMIT ?`,
@@ -316,6 +337,14 @@ export const jobs: EndpointHandler<typeof Jobs> = () =>
               WHERE f.resolved_at IS NULL
               ORDER BY f.first_failed_at DESC LIMIT ?`,
         ).bind(FAILED_SHOWN),
+        env.DB.prepare(
+          // Counted before the join, so each video row is read once.
+          `SELECT q.video_id, v.title, q.segments, q.retrying
+             FROM (SELECT video_id, COUNT(*) AS segments, SUM(attempts > 0) AS retrying
+                     FROM segment_review_queue WHERE instance_id IS NULL
+                    GROUP BY video_id) q
+             JOIN videos v ON v.id = q.video_id`,
+        ),
       ]),
     );
     const states = (stateRows?.results ?? []) as StateCountRow[];
@@ -414,15 +443,51 @@ export const jobs: EndpointHandler<typeof Jobs> = () =>
       );
       for (const row of results) reviewTotals.set(row.batch_id, row);
     }
+    // The same for segments, read only when a listed batch had any.
+    const segmentBatchIds = batches
+      .filter((b) => b.segments > 0 && b.batch_id !== null)
+      .map((b) => b.batch_id as string);
+    const segmentTotals = new Map<string, BatchReviewRow>();
+    if (segmentBatchIds.length > 0) {
+      const { results } = yield* Effect.promise(() =>
+        env.DB.prepare(
+          `SELECT batch_id, COUNT(*) AS reviewed,
+                  SUM(status = 'applied') AS changed,
+                  SUM(CASE WHEN status = 'applied' THEN words_added END) AS words_added,
+                  SUM(CASE WHEN status = 'applied' THEN words_removed END) AS words_removed,
+                  SUM(status IN ('failed', 'errored', 'expired', 'canceled', 'invalid_output', 'refused')) AS errors,
+                  SUM(cost_usd) AS cost_usd
+             FROM segment_reviews
+            WHERE created_at >= ? AND batch_id IN (${segmentBatchIds.map(() => "?").join(", ")})
+            GROUP BY batch_id`,
+        )
+          .bind(oldestBatch, ...segmentBatchIds)
+          .all<BatchReviewRow>(),
+      );
+      for (const row of results) segmentTotals.set(row.batch_id, row);
+    }
 
     const inFlight: (typeof ReviewBatch.Type)[] = [];
     const recent: (typeof ReviewBatch.Type)[] = [];
     for (const row of batches) {
       const totals = row.batch_id ? reviewTotals.get(row.batch_id) : undefined;
+      const segmentTotal = row.batch_id
+        ? segmentTotals.get(row.batch_id)
+        : undefined;
       const reviewed = totals?.reviewed ?? 0;
+      const segmentsReviewed = segmentTotal?.reviewed ?? 0;
       const active =
         ACTIVE_STAGES.has(row.stage) ||
-        (row.stage === "applying" && reviewed < row.pages);
+        (row.stage === "applying" &&
+          (reviewed < row.pages || segmentsReviewed < row.segments));
+      const sum = (
+        field:
+          | "changed"
+          | "words_added"
+          | "words_removed"
+          | "errors"
+          | "cost_usd",
+      ) => (totals?.[field] ?? 0) + (segmentTotal?.[field] ?? 0);
       const status = active
         ? yield* Effect.promise(() =>
             instanceStatus({ env, instanceId: row.instance_id }),
@@ -441,6 +506,8 @@ export const jobs: EndpointHandler<typeof Jobs> = () =>
         instance_status: status,
         pages: row.pages,
         reviewed,
+        segments: row.segments,
+        segments_reviewed: segmentsReviewed,
         created_at: row.created_at,
         submitted_at: row.submitted_at,
         ended_at: row.ended_at,
@@ -454,11 +521,11 @@ export const jobs: EndpointHandler<typeof Jobs> = () =>
           expired: row.expired,
           canceled: row.canceled,
         },
-        changed: totals?.changed ?? 0,
-        words_added: totals?.words_added ?? 0,
-        words_removed: totals?.words_removed ?? 0,
-        errors: totals?.errors ?? 0,
-        cost_usd: totals?.cost_usd ?? 0,
+        changed: sum("changed"),
+        words_added: sum("words_added"),
+        words_removed: sum("words_removed"),
+        errors: sum("errors"),
+        cost_usd: sum("cost_usd"),
         error: row.error,
       };
       if (active && !stoppedEarly) inFlight.push(batch);
@@ -483,7 +550,13 @@ export const jobs: EndpointHandler<typeof Jobs> = () =>
             (failedCountRows?.results[0] as { n: number } | undefined)?.n ?? 0,
           recent: (failedRows?.results ?? []) as (typeof FailedMessage.Type)[],
         },
-        review: { in_flight: inFlight, waiting, recent },
+        review: {
+          in_flight: inFlight,
+          waiting,
+          waiting_videos: (waitingVideoRows?.results ??
+            []) as (typeof WaitingVideo.Type)[],
+          recent,
+        },
       },
     });
   });
