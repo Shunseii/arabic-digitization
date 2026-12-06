@@ -450,3 +450,55 @@ describe("backfill", () => {
     ]);
   });
 });
+
+describe("spend_daily rebuild for transcription (0018)", () => {
+  it("keeps every existing row and index, and takes transcribe rows", () => {
+    const dir = join(import.meta.dirname, "../migrations");
+    const sqlite = new DatabaseSync(":memory:");
+    for (const file of readdirSync(dir)
+      .sort()
+      .filter((f) => f < "0018")) {
+      sqlite.exec(readFileSync(join(dir, file), "utf8"));
+    }
+    sqlite.exec(`
+      INSERT INTO spend_daily (day, book_id, kind, model, cost_usd, input_tokens, output_tokens, calls, pages)
+        VALUES ('2026-11-01', 'b1', 'ocr', 'inkling-2-small', 0.25, 100, 200, 4, 4),
+               ('2026-11-01', 'b1', 'ocr', 'claude-sonnet-5-5', 0.1, 10, 5, 1, 1),
+               ('2026-11-02', 'b2', 'review', 'claude-opus-5-5', 1.5, 2000, 300, 30, 30),
+               ('2026-11-03', 'b3', 'ocr', 'inkling-2-small', 0, 0, 0, 0, 0);
+    `);
+    const all = "SELECT * FROM spend_daily ORDER BY day, book_id, kind, model";
+    const before = sqlite.prepare(all).all();
+    expect(before).toHaveLength(4);
+
+    sqlite.exec(readFileSync(join(dir, "0018_videos.sql"), "utf8"));
+
+    expect(sqlite.prepare(all).all()).toEqual(before);
+    expect(
+      sqlite
+        .prepare(
+          "SELECT name FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'spend_daily' AND sql IS NOT NULL ORDER BY name",
+        )
+        .all(),
+    ).toEqual([{ name: "idx_spend_daily_book" }]);
+    // The upsert the rollup uses still lands on the same primary key.
+    sqlite.exec(`
+      INSERT INTO spend_daily (day, book_id, kind, model, cost_usd, input_tokens, output_tokens, calls, pages)
+        VALUES ('2026-11-01', 'v1', 'transcribe', 'scribe_v2', 0.03, 0, 0, 1, 0)
+        ON CONFLICT (day, book_id, kind, model) DO UPDATE SET cost_usd = cost_usd + excluded.cost_usd;
+      INSERT INTO spend_daily (day, book_id, kind, model, cost_usd, input_tokens, output_tokens, calls, pages)
+        VALUES ('2026-11-01', 'v1', 'transcribe', 'scribe_v2', 0.03, 0, 0, 1, 0)
+        ON CONFLICT (day, book_id, kind, model) DO UPDATE SET cost_usd = cost_usd + excluded.cost_usd;
+    `);
+    expect(
+      sqlite
+        .prepare("SELECT cost_usd FROM spend_daily WHERE kind = 'transcribe'")
+        .all(),
+    ).toEqual([{ cost_usd: 0.06 }]);
+    expect(() =>
+      sqlite.exec(
+        "INSERT INTO spend_daily (day, book_id, kind, model, cost_usd) VALUES ('d', 'b', 'other', 'm', 0)",
+      ),
+    ).toThrow(/CHECK/);
+  });
+});

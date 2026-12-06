@@ -26,13 +26,17 @@ import {
   ReviewInstances,
   ReviewQueue,
   ScanLinks,
+  SegmentSearch,
   type SqlValue,
   type Statement,
   type StoredBytes,
   type TransportError,
+  VideoSources,
   WallClock,
 } from "../../src/effect/services";
+import type { SegmentDoc } from "../../src/lib/meili";
 import type { ReviewApplyMessage } from "../../src/review/message";
+import type { YoutubeVideo } from "../../src/videos/sources";
 
 const MIGRATIONS_DIR = join(import.meta.dirname, "../../migrations");
 
@@ -275,6 +279,54 @@ export function steppingClock({
   };
 }
 
+// YouTube and ElevenLabs answering from a script, recording each call.
+export class FakeVideoSources {
+  readonly transcribed: string[] = [];
+  readonly looked: string[] = [];
+  videos = new Map<string, YoutubeVideo>();
+  transcripts: ({ bytes: Uint8Array } | { error: TransportError })[] = [];
+
+  readonly service = {
+    youtubeVideo: (youtubeId: string) =>
+      Effect.sync(() => {
+        this.looked.push(youtubeId);
+        return this.videos.get(youtubeId) ?? null;
+      }),
+    transcribe: ({ sourceUrl }: { sourceUrl: string }) =>
+      Effect.suspend(() => {
+        this.transcribed.push(sourceUrl);
+        const reply = this.transcripts.shift();
+        if (!reply) return Effect.die(new Error("unexpected transcribe call"));
+        return "error" in reply
+          ? Effect.fail(reply.error)
+          : Effect.succeed(reply.bytes);
+      }),
+  };
+}
+
+// Meilisearch for segments: what was upserted and deleted.
+export class FakeSegmentSearch {
+  readonly docs = new Map<string, SegmentDoc>();
+  readonly deletedVideos: string[] = [];
+  failing: TransportError | null = null;
+
+  readonly service = {
+    upsert: (docs: readonly SegmentDoc[]) =>
+      this.failing
+        ? Effect.fail(this.failing)
+        : Effect.sync(() => {
+            for (const doc of docs) this.docs.set(doc.id, doc);
+          }),
+    deleteVideo: (videoId: string) =>
+      Effect.sync(() => {
+        this.deletedVideos.push(videoId);
+        for (const [id, doc] of this.docs) {
+          if (doc.video_id === videoId) this.docs.delete(id);
+        }
+      }),
+  };
+}
+
 export interface TestWorld {
   sqlite: DatabaseSync;
   bucket: FakeBucket;
@@ -288,6 +340,8 @@ export interface TestWorld {
   sent: ReviewApplyMessage[];
   scanLinkTtls: number[];
   faults: DatabaseFaults;
+  videoSources: FakeVideoSources;
+  segmentSearch: FakeSegmentSearch;
   layer: Layer.Layer<AppServices>;
 }
 
@@ -310,7 +364,11 @@ export function makeWorld({
   const instanceStatuses = new Map<string, string>();
   const notes = new Map<string, string>();
   const scanLinkTtls: number[] = [];
+  const videoSources = new FakeVideoSources();
+  const segmentSearch = new FakeSegmentSearch();
   const layer = Layer.mergeAll(
+    Layer.succeed(VideoSources, videoSources.service),
+    Layer.succeed(SegmentSearch, segmentSearch.service),
     Layer.succeed(Database, sqliteDatabase(sqlite, faults)),
     Layer.succeed(Bucket, bucket.service),
     Layer.succeed(Ollama, { chat: inklingProvider.call }),
@@ -366,6 +424,8 @@ export function makeWorld({
     sent,
     scanLinkTtls,
     faults,
+    videoSources,
+    segmentSearch,
     layer,
   };
 }

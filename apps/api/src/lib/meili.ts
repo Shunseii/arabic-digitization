@@ -14,6 +14,9 @@ const INDEX = "books";
 // back to one hit per page at query time via distinctAttribute: "file_id".
 export interface SearchDoc {
   id: string; // `${file_id}_${chunkIndex}` — Meili primary key (unique per chunk).
+  // page | segment (see SegmentDoc). Page chunks indexed before videos have
+  // no kind: filter books with `kind != "segment"`, which matches them too.
+  kind: "page";
   // Separator must be `_`: Meili document ids allow only [A-Za-z0-9_-], so `#`
   // is rejected (the file_id is a hyphenated uuid, already valid).
   file_id: string; // page id: distinct key, reader nav, re-OCR cleanup
@@ -50,6 +53,7 @@ interface PageInput {
 export function buildPageDocs(page: PageInput): SearchDoc[] {
   return chunkPage(page.text).map((chunk, i) => ({
     id: `${page.file_id}_${i}`,
+    kind: "page" as const,
     file_id: page.file_id,
     book_id: page.book_id,
     book_title: page.book_title,
@@ -63,6 +67,70 @@ export function buildPageDocs(page: PageInput): SearchDoc[] {
     page_text: page.text,
   }));
 }
+
+// One chunk of a lecture video's transcript segment (src/videos/). It carries
+// the page fields too, so a client that doesn't know segments still shows a
+// title: file_id is the segment id (one hit per segment), book_id the video
+// id and book_title the video title.
+export interface SegmentDoc {
+  id: string; // `${segment_id}_${chunkIndex}`
+  kind: "segment";
+  file_id: string;
+  segment_id: string;
+  segment_idx: number;
+  video_id: string;
+  youtube_id: string;
+  start_ms: number;
+  book_id: string;
+  book_title: string;
+  work_id: string | null;
+  work_name: string | null;
+  author: string | null;
+  tags: string[];
+  page_number: null;
+  role: null;
+  text: string;
+  page_text: string;
+}
+
+export interface SegmentInput {
+  segment_id: string;
+  segment_idx: number;
+  start_ms: number;
+  video_id: string;
+  youtube_id: string;
+  video_title: string;
+  work_id: string | null;
+  work_name: string | null;
+  author: string | null;
+  tags: string[];
+  text: string;
+}
+
+export function buildSegmentDocs(segment: SegmentInput): SegmentDoc[] {
+  return chunkPage(segment.text).map((chunk, i) => ({
+    id: `${segment.segment_id}_${i}`,
+    kind: "segment" as const,
+    file_id: segment.segment_id,
+    segment_id: segment.segment_id,
+    segment_idx: segment.segment_idx,
+    video_id: segment.video_id,
+    youtube_id: segment.youtube_id,
+    start_ms: segment.start_ms,
+    book_id: segment.video_id,
+    book_title: segment.video_title,
+    work_id: segment.work_id,
+    work_name: segment.work_name,
+    author: segment.author,
+    tags: segment.tags,
+    page_number: null,
+    role: null,
+    text: chunk,
+    page_text: segment.text,
+  }));
+}
+
+export type IndexDoc = SearchDoc | SegmentDoc;
 
 interface MeiliEnv {
   MEILI_URL: string;
@@ -105,7 +173,7 @@ export async function upsertDocs({
   index = INDEX,
 }: {
   env: MeiliEnv;
-  docs: SearchDoc[];
+  docs: IndexDoc[];
   index?: string;
 }): Promise<number> {
   const task = (await meili({
@@ -122,7 +190,7 @@ export const filterEquals = ({
   attribute,
   value,
 }: {
-  attribute: "book_id" | "work_id";
+  attribute: "book_id" | "work_id" | "video_id";
   value: string;
 }): string => `${attribute} = "${value.replace(/["\\]/g, "\\$&")}"`;
 
@@ -221,6 +289,25 @@ export async function deleteDocsByBook({
   return task.taskUid;
 }
 
+// Delete every segment chunk of a video (one delete-by-filter call).
+export async function deleteDocsByVideo({
+  env,
+  videoId,
+  index = INDEX,
+}: {
+  env: MeiliEnv;
+  videoId: string;
+  index?: string;
+}): Promise<number> {
+  const task = (await meili({
+    env,
+    method: "POST",
+    path: `/indexes/${index}/documents/delete`,
+    body: { filter: filterEquals({ attribute: "video_id", value: videoId }) },
+  })) as { taskUid: number };
+  return task.taskUid;
+}
+
 // Drop all documents in the index. Used before a full reindex so the chunk id
 // scheme doesn't leave old page-level docs orphaned. Returns Meili's async taskUid.
 export async function clearAllDocs({
@@ -268,6 +355,8 @@ export function buildIndexSettings(env: EmbedderEnv) {
       "role",
       "page_number",
       "file_id",
+      "kind",
+      "video_id",
     ],
     sortableAttributes: ["page_number"],
     distinctAttribute: "file_id",

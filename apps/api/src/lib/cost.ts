@@ -54,6 +54,15 @@ export function reviewCostUsd(usage: ReviewUsage): number {
   );
 }
 
+// ElevenLabs Scribe (lecture videos, src/videos/), billed per hour of audio:
+// $0.20/h for scribe_v2 batch on the API (elevenlabs.io/pricing/api, checked
+// 2026-12-06). Plans include some hours; this prices every hour, as if
+// pay-as-you-go.
+export const TRANSCRIBE_USD_PER_HOUR = 0.2;
+
+export const transcribeCostUsd = (audioSeconds: number) =>
+  (Math.max(audioSeconds, 0) / 3600) * TRANSCRIBE_USD_PER_HOUR;
+
 // Cost in USD for a file's usage, or null if the model has no known price (so
 // callers/UI can hide cost rather than show a wrong or zero number).
 export function costUsd({

@@ -8,7 +8,8 @@
 import { Data } from "effect";
 import type { OcrEngine } from "../types";
 
-export type Provider = OcrEngine;
+// The OCR engines, plus the services lecture videos use (src/videos/).
+export type Provider = OcrEngine | "elevenlabs" | "youtube" | "meilisearch";
 
 export interface Usage {
   inputTokens: number | null;
@@ -18,6 +19,9 @@ export interface Usage {
 const PROVIDER_NAME: Record<Provider, string> = {
   inkling: "Inkling",
   claude: "Claude",
+  elevenlabs: "ElevenLabs",
+  youtube: "YouTube",
+  meilisearch: "Meilisearch",
 };
 
 export class RateLimited extends Data.TaggedError("RateLimited")<{

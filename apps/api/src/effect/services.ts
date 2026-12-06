@@ -2,9 +2,11 @@
 // provide fakes (see test/fakes.ts).
 
 import { Context, Duration, Effect, Layer, Option, Schema } from "effect";
+import { deleteDocsByVideo, type SegmentDoc, upsertDocs } from "../lib/meili";
 import { indexPageOrThrow } from "../lib/pageText";
 import { signScanUrl } from "../lib/scanUrl";
 import type { ReviewApplyMessage } from "../review/message";
+import { makeVideoSources, type VideoSourcesShape } from "../videos/sources";
 import {
   BadResponse,
   NetworkError,
@@ -750,6 +752,51 @@ export function makeScanLinks(env: Env): ScanLinksShape {
   };
 }
 
+// ---- Lecture videos ---------------------------------------------------------
+
+// YouTube metadata and the ElevenLabs transcript (src/videos/sources.ts).
+export class VideoSources extends Context.Service<
+  VideoSources,
+  VideoSourcesShape
+>()("app/VideoSources") {}
+
+// Writes segment chunks to Meilisearch. Unlike PageIndexer it fails, so the
+// ingest Workflow's index step is retried; callers that must not fail on a
+// search outage (a review, a hand edit) catch it.
+export interface SegmentSearchShape {
+  readonly upsert: (
+    docs: readonly SegmentDoc[],
+  ) => Effect.Effect<void, TransportError>;
+  readonly deleteVideo: (
+    videoId: string,
+  ) => Effect.Effect<void, TransportError>;
+}
+
+export class SegmentSearch extends Context.Service<
+  SegmentSearch,
+  SegmentSearchShape
+>()("app/SegmentSearch") {}
+
+const searchFailure = (cause: unknown) =>
+  new NetworkError({ provider: "meilisearch", detail: describe(cause) });
+
+export function makeSegmentSearch(env: Env): SegmentSearchShape {
+  return {
+    upsert: (docs) =>
+      docs.length === 0
+        ? Effect.void
+        : Effect.tryPromise({
+            try: () => upsertDocs({ env, docs: [...docs] }),
+            catch: searchFailure,
+          }).pipe(Effect.asVoid),
+    deleteVideo: (videoId) =>
+      Effect.tryPromise({
+        try: () => deleteDocsByVideo({ env, videoId }),
+        catch: searchFailure,
+      }).pipe(Effect.asVoid),
+  };
+}
+
 export type AppServices =
   | Database
   | Bucket
@@ -761,7 +808,9 @@ export type AppServices =
   | FailureNotes
   | WallClock
   | PageIndexer
-  | ScanLinks;
+  | ScanLinks
+  | VideoSources
+  | SegmentSearch;
 
 export function liveLayer(env: Env): Layer.Layer<AppServices> {
   return Layer.mergeAll(
@@ -776,5 +825,7 @@ export function liveLayer(env: Env): Layer.Layer<AppServices> {
     Layer.succeed(WallClock, systemClock),
     Layer.succeed(PageIndexer, makePageIndexer(env)),
     Layer.succeed(ScanLinks, makeScanLinks(env)),
+    Layer.succeed(VideoSources, makeVideoSources(env)),
+    Layer.succeed(SegmentSearch, makeSegmentSearch(env)),
   );
 }

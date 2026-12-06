@@ -80,6 +80,10 @@ async function main() {
       "role",
       "page_number",
       "file_id",
+      // Lecture video segments share the index: kind is page | segment
+      // (pages indexed before videos have none; filter with kind != "segment").
+      "kind",
+      "video_id",
     ],
     sortableAttributes: ["page_number"],
     // One page is indexed as several overlapping chunks (see api/src/lib/chunk.ts);

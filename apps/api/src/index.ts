@@ -8,6 +8,7 @@ import { handleOcrQueue, type QueueMessage } from "./queue";
 import { startReviewIfPending } from "./review/cron";
 
 export { ReviewWorkflow } from "./review/workflow";
+export { VideoIngestWorkflow } from "./videos/workflow";
 
 initLogging();
 

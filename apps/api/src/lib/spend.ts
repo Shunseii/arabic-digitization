@@ -8,7 +8,8 @@
 import { type Statement, statement } from "../effect/services";
 import type { CallRecord } from "./ocrRuns";
 
-export type SpendKind = "ocr" | "review";
+// transcribe: ElevenLabs for a lecture video (book_id holds the video id).
+export type SpendKind = "ocr" | "review" | "transcribe";
 
 // UTC day of an epoch-ms time, as 'YYYY-MM-DD'.
 export const spendDay = (at: number): string =>

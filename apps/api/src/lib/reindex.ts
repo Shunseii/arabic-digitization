@@ -4,6 +4,9 @@
 // copied fields (book rename, work edit, copy (re)assigned) patch them in place
 // instead — see "Field sync" below.
 
+import { Effect } from "effect";
+import { liveLayer } from "../effect/services";
+import { segmentDocs } from "../videos/search";
 import {
   buildPageDocs,
   deleteDocsByBook,
@@ -129,6 +132,36 @@ export async function reindexBook({
   const taskUid =
     docs.length > 0 ? await upsertDocs({ env, docs, index }) : null;
   return { indexed: docs.length, taskUid };
+}
+
+// Segments per queue message when a full rebuild walks a video. Their text is
+// in D1, so a message is one query plus one upsert.
+export const REINDEX_SEGMENTS_PER_MESSAGE = 100;
+
+// Index one run of a video's segments into `index`, from segment fromIdx.
+// Returns where the next run starts, or null when the video is done.
+export async function reindexVideoSegments({
+  env,
+  videoId,
+  fromIdx,
+  index,
+}: {
+  env: Env;
+  videoId: string;
+  fromIdx: number;
+  index: string;
+}): Promise<number | null> {
+  const docs = await Effect.runPromise(
+    segmentDocs({
+      videoId,
+      fromIdx,
+      limit: REINDEX_SEGMENTS_PER_MESSAGE,
+    }).pipe(Effect.provide(liveLayer(env))),
+  );
+  if (docs.length > 0) await upsertDocs({ env, docs, index });
+  const indexes = new Set(docs.map((doc) => doc.segment_idx));
+  if (indexes.size < REINDEX_SEGMENTS_PER_MESSAGE) return null;
+  return Math.max(...indexes) + 1;
 }
 
 // --- Field sync: update the copied book/work fields in place ---

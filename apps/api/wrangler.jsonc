@@ -79,6 +79,15 @@
       "name": "opus-review",
       "binding": "REVIEW_WORKFLOW",
       "class_name": "ReviewWorkflow"
+    },
+    // Lecture videos (src/videos/): one instance per video. It transcribes
+    // the video with ElevenLabs (a synchronous call of up to minutes, inside
+    // one step), then builds the segments and indexes them, a slice of the
+    // stored transcript per step.
+    {
+      "name": "video-ingest",
+      "binding": "VIDEO_WORKFLOW",
+      "class_name": "VideoIngestWorkflow"
     }
   ],
   "triggers": {
@@ -100,7 +109,12 @@
     "CF_AIG_ACCOUNT_ID": "9759ed7a233a1a22e2f01031de0f160a",
     "CF_AIG_GATEWAY": "arabic-digitalization",
     // Base for signed scan links (lib/scanUrl) that providers fetch.
-    "PUBLIC_API_URL": "https://arabic-digitization.khan-sufyan-cs.workers.dev"
+    "PUBLIC_API_URL": "https://arabic-digitization.khan-sufyan-cs.workers.dev",
+    // Lecture videos (src/videos/sources.ts). The keys are secrets:
+    // `wrangler secret put YOUTUBE_API_KEY` (YouTube Data API v3) and
+    // `wrangler secret put ELEVENLABS_API_KEY` (locally: .dev.vars).
+    "YOUTUBE_API_URL": "https://www.googleapis.com/youtube/v3",
+    "ELEVENLABS_API_URL": "https://api.elevenlabs.io"
   }
   /**
    * Smart Placement

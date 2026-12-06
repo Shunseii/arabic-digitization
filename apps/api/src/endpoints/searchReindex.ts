@@ -27,7 +27,7 @@ export const SearchReindex = HttpApiEndpoint.post(
     payload: [
       Schema.Struct({ bookId: Schema.optionalKey(Schema.String) }).annotate({
         description:
-          "Omit for a full atomic rebuild (queued); pass bookId to rebuild one book now",
+          "Omit for a full atomic rebuild of books and lecture videos (queued); pass bookId to rebuild one book now",
       }),
       Schema.Null,
     ],
@@ -36,6 +36,7 @@ export const SearchReindex = HttpApiEndpoint.post(
       mode: Schema.Literals(["book", "swap"]),
       indexed: Schema.NullOr(Schema.Int),
       books: Schema.NullOr(Schema.Int),
+      videos: Schema.optionalKey(Schema.Int),
     }),
   },
 ).annotate(OpenApi.Summary, "(Re)index transcribed pages into Meilisearch");
@@ -66,7 +67,7 @@ export const searchReindex: EndpointHandler<typeof SearchReindex> = ({
     // Full rebuild: prepare a clean staging index (drop any leftover, create,
     // apply the same settings + embedder as live), then fan the build out over
     // the queue. The last queued step swaps staging in and drops the old index.
-    const books = yield* Effect.promise(async () => {
+    const counts = yield* Effect.promise(async () => {
       await deleteIndex({ env, index: STAGING_INDEX });
       await createIndex({ env, index: STAGING_INDEX });
       await applySettings({
@@ -75,14 +76,21 @@ export const searchReindex: EndpointHandler<typeof SearchReindex> = ({
         settings: buildIndexSettings(env),
       });
 
-      const { results } = await env.DB.prepare(
-        "SELECT id FROM books ORDER BY created_at",
-      ).all<{ id: string }>();
-      const bookIds = results.map((r) => r.id);
-      if (bookIds.length > 0) {
-        await env.OCR_Q.send({ kind: "reindex_chain", bookIds, cursor: 0 });
+      const [books, videos] = await env.DB.batch<{ id: string }>([
+        env.DB.prepare("SELECT id FROM books ORDER BY created_at"),
+        env.DB.prepare("SELECT id FROM videos ORDER BY created_at"),
+      ]);
+      const bookIds = (books?.results ?? []).map((r) => r.id);
+      const videoIds = (videos?.results ?? []).map((r) => r.id);
+      if (bookIds.length + videoIds.length > 0) {
+        await env.OCR_Q.send({
+          kind: "reindex_chain",
+          bookIds,
+          cursor: 0,
+          ...(videoIds.length > 0 ? { videoIds } : {}),
+        });
       }
-      return bookIds.length;
+      return { books: bookIds.length, videos: videoIds.length };
     });
 
     return respond({
@@ -91,7 +99,8 @@ export const searchReindex: EndpointHandler<typeof SearchReindex> = ({
         success: true as const,
         mode: "swap" as const,
         indexed: null,
-        books,
+        books: counts.books,
+        videos: counts.videos,
       },
     });
   });
