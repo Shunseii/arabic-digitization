@@ -9,7 +9,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ProgressRing } from "@/components/progress-ring";
 import {
   Button,
@@ -25,6 +25,7 @@ import {
   Segmented,
   Skeleton,
 } from "@/components/ui";
+import { VideoShelf } from "@/components/video-shelf";
 import { api } from "@/lib/api";
 import { useConfigState } from "@/lib/config-context";
 import { errorMessage } from "@/lib/errors";
@@ -179,6 +180,8 @@ const TagFilter = ({
   );
 };
 
+type Shelf = "books" | "videos";
+
 const useToggleSet = () => {
   const [set, setSet] = useState<Set<string>>(new Set());
   const toggle = (value: string) =>
@@ -204,6 +207,15 @@ export const LibraryScreen = () => {
     queryKey: ["works"],
     queryFn: api.listWorks,
     enabled: configured,
+  });
+
+  // In the URL, so coming back from a video lands on the Videos shelf.
+  const [params, setParams] = useSearchParams();
+  const shelf: Shelf = params.get("shelf") === "videos" ? "videos" : "books";
+  const videosQuery = useQuery({
+    queryKey: ["videos"],
+    queryFn: api.listVideos,
+    enabled: configured && shelf === "videos",
   });
 
   const [view, setView] = useState<"all" | "work">("all");
@@ -248,13 +260,31 @@ export const LibraryScreen = () => {
     booksQuery.refetch();
     worksQuery.refetch();
   };
-  const refreshControl = (
-    <RefreshControl
-      onRefresh={refresh}
-      refreshing={refreshing}
-      updatedAt={booksQuery.dataUpdatedAt}
-      failed={booksQuery.isError}
+  const shelfSwitch = (
+    <Segmented
+      className="w-[200px]"
+      value={shelf}
+      onChange={(next) =>
+        setParams(next === "videos" ? { shelf: "videos" } : {}, {
+          replace: true,
+        })
+      }
+      options={[
+        { value: "books", label: "Books" },
+        { value: "videos", label: "Videos" },
+      ]}
     />
+  );
+  const refreshControl = (
+    <>
+      {shelfSwitch}
+      <RefreshControl
+        onRefresh={refresh}
+        refreshing={refreshing}
+        updatedAt={booksQuery.dataUpdatedAt}
+        failed={booksQuery.isError}
+      />
+    </>
   );
   const newBook = (
     <Button size="sm" icon={Plus} onClick={() => navigate("/new-book")}>
@@ -275,6 +305,66 @@ export const LibraryScreen = () => {
         </EmptyState>
       </>
     );
+
+  if (shelf === "videos") {
+    const videos = videosQuery.data;
+    const inProgress =
+      videos?.filter(
+        (v) => v.status === "transcribing" || v.status === "processing",
+      ).length ?? 0;
+    return (
+      <>
+        <PageHeader
+          title="Library"
+          sub={
+            videos
+              ? [
+                  plural({ n: videos.length, one: "video", many: "videos" }),
+                  inProgress > 0 ? `${count(inProgress)} transcribing` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : "Loading videos…"
+          }
+          actions={
+            <>
+              {shelfSwitch}
+              <RefreshControl
+                onRefresh={() => videosQuery.refetch()}
+                refreshing={videosQuery.isFetching}
+                updatedAt={videosQuery.dataUpdatedAt}
+                failed={videosQuery.isError}
+              />
+              <Button
+                size="sm"
+                icon={Plus}
+                onClick={() => navigate("/new-video")}
+              >
+                Add video
+              </Button>
+            </>
+          }
+        />
+        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-10 pb-10">
+          {(videos?.length ?? 0) > 0 && (
+            <SearchField
+              value={filter}
+              onChange={setFilter}
+              placeholder="Filter by title or channel"
+              className="w-[360px]"
+            />
+          )}
+          <VideoShelf
+            videos={videos}
+            loading={videosQuery.isLoading}
+            error={videosQuery.error}
+            filter={filter}
+            onRetry={() => videosQuery.refetch()}
+          />
+        </div>
+      </>
+    );
+  }
 
   if (booksQuery.isError && !booksQuery.data)
     return (

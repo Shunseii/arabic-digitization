@@ -48,13 +48,22 @@ const money = (n: number, digits = 2) => `$${n.toFixed(digits)}`;
 const perPage = (cost: number, pages: number) =>
   pages > 0 ? money(cost / pages, 4) : "—";
 
-const KIND_LABEL: Record<SpendKind, string> = { ocr: "OCR", review: "Review" };
+const KIND_LABEL: Record<SpendKind, string> = {
+  ocr: "OCR",
+  review: "Review",
+  transcribe: "Transcription",
+};
+const KIND_ORDER: readonly SpendKind[] = ["ocr", "review", "transcribe"];
+const byKind = (a: SpendKind, b: SpendKind) =>
+  KIND_ORDER.indexOf(a) - KIND_ORDER.indexOf(b);
 
 // Series order is fixed everywhere (designs: Chart colors): OCR is the
-// primary series (accent), review the second (mark).
+// primary series (accent), review the second (mark), lecture transcription
+// the third (ok).
 const SERIES: Record<SpendKind, string> = {
   ocr: "bg-accent",
   review: "bg-mark",
+  transcribe: "bg-ok",
 };
 
 const Card = ({
@@ -84,7 +93,7 @@ const Card = ({
 
 const Legend = () => (
   <div className="flex items-center gap-4">
-    {(["ocr", "review"] as const).map((k) => (
+    {KIND_ORDER.map((k) => (
       <span key={k} className="flex items-center gap-2 text-small text-ink-2">
         <span className={cx("size-2.5 rounded-[2px]", SERIES[k])} />
         {KIND_LABEL[k]}
@@ -96,23 +105,22 @@ const Legend = () => (
 const Scorecard = ({
   data,
   onOpenBook,
+  onOpenVideo,
 }: {
   data: SpendResponse;
   onOpenBook: (id: string) => void;
+  onOpenVideo: (id: string) => void;
 }) => {
   const sum = (kind: SpendKind, key: "cost_usd" | "pages" | "calls") =>
     data.by_model
       .filter((m) => m.kind === kind)
       .reduce((n, m) => n + m[key], 0);
+  const transcribeCost = sum("transcribe", "cost_usd");
   const models = [...data.by_model].sort(
-    (a, b) =>
-      (a.kind === b.kind ? 0 : a.kind === "ocr" ? -1 : 1) ||
-      b.cost_usd - a.cost_usd,
+    (a, b) => byKind(a.kind, b.kind) || b.cost_usd - a.cost_usd,
   );
   const books = [...data.top_books].sort(
-    (a, b) =>
-      (a.kind === b.kind ? 0 : a.kind === "ocr" ? -1 : 1) ||
-      b.cost_usd - a.cost_usd,
+    (a, b) => byKind(a.kind, b.kind) || b.cost_usd - a.cost_usd,
   );
   return (
     <>
@@ -134,6 +142,14 @@ const Scorecard = ({
           value={money(sum("review", "cost_usd"))}
           note={`${count(sum("review", "pages"))} pages reviewed`}
         />
+        {transcribeCost > 0 && (
+          <Stat
+            className="flex-1"
+            label="Transcription spend"
+            value={money(transcribeCost)}
+            note={`${count(sum("transcribe", "calls"))} calls`}
+          />
+        )}
       </div>
 
       <Card
@@ -187,7 +203,10 @@ const Scorecard = ({
       </Card>
 
       {books.length > 0 && (
-        <Card title="By book" sub="The costliest books for each kind of spend.">
+        <Card
+          title="By book"
+          sub="The costliest books and lectures for each kind of spend."
+        >
           <div className="flex flex-col">
             <div className="flex items-center border-b border-line">
               <HeaderCell className="flex-1">Book</HeaderCell>
@@ -201,7 +220,11 @@ const Scorecard = ({
               <button
                 type="button"
                 key={`${b.kind}-${b.book_id}`}
-                onClick={() => onOpenBook(b.book_id)}
+                onClick={() =>
+                  b.type === "video"
+                    ? onOpenVideo(b.book_id)
+                    : onOpenBook(b.book_id)
+                }
                 className="flex w-full items-center border-b border-line py-3 text-left last:border-b-0 hover:bg-surface-2"
               >
                 <span
@@ -345,7 +368,7 @@ const SpendChart = ({ data }: { data: SpendResponse }) => {
   // The API lists only days with spend; fill the window so gaps show as gaps.
   const days = useMemo(() => {
     const byDay = new Map(data.daily.map((d) => [d.day, d]));
-    const out: { day: string; ocr: number; review: number }[] = [];
+    const out: ({ day: string } & Record<SpendKind, number>)[] = [];
     const start = Date.parse(`${data.since_day}T00:00:00Z`);
     const today = new Date().toISOString().slice(0, 10);
     for (let t = start; ; t += 86_400_000) {
@@ -355,13 +378,16 @@ const SpendChart = ({ data }: { data: SpendResponse }) => {
         day,
         ocr: d?.ocr_cost_usd ?? 0,
         review: d?.review_cost_usd ?? 0,
+        transcribe: d?.transcribe_cost_usd ?? 0,
       });
       if (day >= today || out.length > 100) break;
     }
     return out;
   }, [data]);
 
-  const { top, step } = niceMax(Math.max(...days.map((d) => d.ocr + d.review)));
+  const totalOf = (d: Record<SpendKind, number>) =>
+    d.ocr + d.review + d.transcribe;
+  const { top, step } = niceMax(Math.max(...days.map(totalOf)));
   const ticks = Array.from(
     { length: Math.round(top / step) + 1 },
     (_, i) => i * step,
@@ -407,7 +433,7 @@ const SpendChart = ({ data }: { data: SpendResponse }) => {
           )}
           <div className="absolute inset-0 flex items-end gap-1">
             {days.map((d, i) => {
-              const total = d.ocr + d.review;
+              const total = totalOf(d);
               return (
                 <div
                   key={d.day}
@@ -421,20 +447,18 @@ const SpendChart = ({ data }: { data: SpendResponse }) => {
                       className="flex flex-col-reverse gap-0.5"
                       style={{ height: `${(total / top) * 100}%` }}
                     >
-                      {(["ocr", "review"] as const)
-                        .filter((k) => d[k] > 0)
-                        .map((k, j, shown) => (
-                          <div
-                            key={k}
-                            className={cx(
-                              "min-h-0.5",
-                              SERIES[k],
-                              j === shown.length - 1 && "rounded-t",
-                            )}
-                            // Shares of the day, so the flex-grows sum to 1 and fill the column.
-                            style={{ flex: d[k] / total }}
-                          />
-                        ))}
+                      {KIND_ORDER.filter((k) => d[k] > 0).map((k, j, shown) => (
+                        <div
+                          key={k}
+                          className={cx(
+                            "min-h-0.5",
+                            SERIES[k],
+                            j === shown.length - 1 && "rounded-t",
+                          )}
+                          // Shares of the day, so the flex-grows sum to 1 and fill the column.
+                          style={{ flex: d[k] / total }}
+                        />
+                      ))}
                     </div>
                   )}
                 </div>
@@ -463,9 +487,9 @@ const SpendChart = ({ data }: { data: SpendResponse }) => {
                   month: "short",
                 })}
                 {" · "}
-                {money(hovered.ocr + hovered.review)}
+                {money(totalOf(hovered))}
               </span>
-              {(["ocr", "review"] as const).map((k) => (
+              {KIND_ORDER.map((k) => (
                 <span
                   key={k}
                   className="flex items-center gap-2 text-small text-ink-2"
@@ -720,6 +744,7 @@ export const UsageScreen = () => {
             <Scorecard
               data={data}
               onOpenBook={(id) => navigate(`/book/${id}`)}
+              onOpenVideo={(id) => navigate(`/video/${id}`)}
             />
             <ReviewedPages
               reviews={reviewsQuery.data?.reviews}

@@ -24,7 +24,7 @@ const LIBRARY: Destination = {
   to: "/",
   label: "Library",
   icon: BookOpen,
-  owns: /^\/(book|work|upload|reader|new-book)(\/|$)/,
+  owns: /^\/(book|work|upload|reader|new-book|video|new-video)(\/|$)/,
 };
 const SEARCH: Destination = {
   to: "/search",

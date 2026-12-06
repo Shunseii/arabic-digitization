@@ -1,9 +1,14 @@
-import type { HighlightResponse } from "@qiraa/shared";
+import {
+  formatTimestamp,
+  type HighlightResponse,
+  type SegmentHit,
+} from "@qiraa/shared";
 import { useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
   ChevronRight,
   Highlighter,
+  PlayCircle,
   Search as SearchIcon,
   SearchX,
 } from "lucide-react";
@@ -46,6 +51,7 @@ import {
   SEARCH_FUTURE,
   SEARCH_INDEX,
   type SearchHit,
+  searchSegments,
   setLastQuery,
 } from "@/lib/search";
 
@@ -361,16 +367,87 @@ const HitRow = ({
   </button>
 );
 
+const VIDEO_HITS = 5;
+
+/**
+ * Lecture segments for the query, from the "segments" index. Null when the
+ * read key can't search that index: the page results still show.
+ */
+const useSegmentHits = (query: string) => {
+  const { config } = useConfigState();
+  const url = config?.meiliUrl;
+  const key = config?.meiliKey;
+  return useQuery({
+    queryKey: ["segment-search", url, query],
+    enabled: Boolean(url && key && query),
+    staleTime: 60_000,
+    queryFn: () =>
+      searchSegments({
+        url: url ?? "",
+        key: key ?? "",
+        query,
+        limit: VIDEO_HITS,
+      }),
+  }).data;
+};
+
+const VideoHitRow = ({ hit }: { hit: SegmentHit }) => {
+  const navigate = useNavigate();
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        navigate(`/video/${hit.video_id}?segment=${hit.segment_id}`)
+      }
+      className="flex w-full flex-col gap-1 rounded-md px-4 py-3 text-left hover:bg-surface-2"
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        <PlayCircle size={16} className="shrink-0 text-accent" />
+        <span className="shrink-0 text-small font-semibold tabular-nums text-accent">
+          {formatTimestamp(hit.start_ms)}
+        </span>
+        <span className="text-ink-3">·</span>
+        <span
+          dir="auto"
+          className="truncate font-ar text-body font-bold leading-[1.6] text-ink"
+        >
+          {hit.video_title}
+        </span>
+      </span>
+      <span
+        dir="rtl"
+        className="block truncate text-right font-ar text-body font-medium leading-[1.6] text-ink-2"
+      >
+        {cleanSnippet(hit._formatted?.text ?? hit.text)}
+      </span>
+    </button>
+  );
+};
+
+const VideoHits = ({ hits }: { hits: SegmentHit[] }) => (
+  <section className="flex flex-col gap-1 border-b border-line pb-3">
+    <p className="px-4 pt-1 text-label font-semibold uppercase tracking-[0.08em] text-ink-3">
+      Lectures
+    </p>
+    {hits.map((hit) => (
+      <VideoHitRow key={hit.id} hit={hit} />
+    ))}
+  </section>
+);
+
 const Results = ({
   selectedId,
   onSelect,
+  videoHits,
 }: {
   selectedId: string | null;
   onSelect: (hit: SearchHit) => void;
+  videoHits: SegmentHit[];
 }) => {
   const { items, isLastPage, showMore } = useInfiniteHits<SearchHit>();
   return (
     <div className="flex w-[520px] shrink-0 flex-col gap-1 overflow-y-auto">
+      {videoHits.length > 0 && <VideoHits hits={videoHits} />}
       {items.map((hit) => (
         <HitRow
           key={hit.id}
@@ -525,6 +602,7 @@ const Body = () => {
   const q = query.trim();
   const hits = q ? (results?.nbHits ?? 0) : 0;
   const settled = status === "idle";
+  const videoHits = useSegmentHits(q) ?? [];
 
   let content: ReactNode;
   if (!q)
@@ -535,7 +613,7 @@ const Body = () => {
         body="Type a word or phrase. Diacritics are optional; results match with or without tashkeel."
       />
     );
-  else if (settled && hits === 0)
+  else if (settled && hits === 0 && videoHits.length === 0)
     content = (
       <EmptyState
         icon={SearchX}
@@ -556,7 +634,11 @@ const Body = () => {
   else
     content = (
       <div className="flex min-h-0 flex-1 items-stretch gap-6 px-10 pb-10">
-        <Results selectedId={selected?.id ?? null} onSelect={setSelected} />
+        <Results
+          selectedId={selected?.id ?? null}
+          onSelect={setSelected}
+          videoHits={videoHits}
+        />
         <Preview hit={selected} />
       </div>
     );
