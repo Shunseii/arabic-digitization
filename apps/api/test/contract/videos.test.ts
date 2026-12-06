@@ -288,7 +288,8 @@ describe("pages path with videos present", () => {
       { video_id: "pv1", title: "محاضرة pv1", segments: 200, retrying: 0 },
     ]);
     // Only the segment reads are added, in proportion to the 200 waiting
-    // segments (queue index + row) and the 100 segment reviews of the listed
+    // segments (queue index, row, and the pass of the subquery that caps the
+    // count at the oldest 1,000) and the 100 segment reviews of the listed
     // batches (window index + row).
     rowsRead["GET /api/jobs (pages only)"] = {
       read: jobsBefore.counts.d1RowsRead,
@@ -299,7 +300,7 @@ describe("pages path with videos present", () => {
       written: 0,
     };
     expect(jobsAfter.counts.d1RowsRead).toBeLessThanOrEqual(
-      jobsBefore.counts.d1RowsRead + 2 * 200 + 2 * 100,
+      jobsBefore.counts.d1RowsRead + 3 * 200 + 2 * 100,
     );
 
     // The same review click as before, from the same page state.
@@ -927,5 +928,47 @@ describe("works and spend with videos", () => {
     expect(message?.videoIds).toEqual(
       expect.arrayContaining(["pv1", "rv1", "ev1", "wv1"]),
     );
+  });
+});
+
+describe("GET /api/jobs with a large review backlog", () => {
+  it("reads a bounded number of rows however many segments wait", async () => {
+    const jobs = async () => {
+      const result = await measured({ h, request: () => h.api("/api/jobs") });
+      const body = (await (await h.api("/api/jobs")).json()) as {
+        review: {
+          waiting_videos: { segments: number }[];
+          waiting_capped: boolean;
+        };
+      };
+      return { read: result.counts.d1RowsRead, review: body.review };
+    };
+    const before = await jobs();
+
+    // 3,000 segments waiting and 3,000 claimed by a running batch.
+    await seedVideo({ id: "bigv", youtubeId: "bigBacklog01", count: 6_000 });
+    await h.sql([
+      {
+        sql: `INSERT INTO segment_review_queue (segment_id, video_id, queued_at, attempts, instance_id)
+              SELECT id, video_id, idx, 0, CASE WHEN idx % 2 = 0 THEN 'big-instance' END
+                FROM video_segments WHERE video_id = 'bigv'`,
+      },
+    ]);
+    const after = await jobs();
+    rowsRead["GET /api/jobs (+3,000 waiting and 3,000 claimed segments)"] = {
+      read: after.read,
+      written: 0,
+    };
+    expect(after.review.waiting_capped).toBe(true);
+    const counted = after.review.waiting_videos.reduce(
+      (n, v) => n + v.segments,
+      0,
+    );
+    expect(counted).toBe(1_000);
+    // At most the oldest 1,000 waiting rows (index entry, row, and the
+    // counting subquery's pass) and their videos: the claimed rows and the
+    // rest of the backlog aren't read. Before the cap and the instance
+    // index, this call read 7,036 rows here; now 2,836.
+    expect(after.read - before.read).toBeLessThanOrEqual(3 * 1_000 + 10);
   });
 });

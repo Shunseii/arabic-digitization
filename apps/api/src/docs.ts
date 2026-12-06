@@ -449,7 +449,9 @@ GET /api/jobs
     review: {
       in_flight: [ Batch ], waiting: [ { book_id, title, pages, retrying } ],
       waiting_videos: [ { video_id, title, segments, retrying } ],
-      recent: [ Batch ] } }
+      recent: [ Batch ], waiting_capped } }
+  // waiting / waiting_videos count the oldest 1,000 waiting pages and the
+  // oldest 1,000 waiting segments; waiting_capped is true when either hit it.
   Batch = { instance_id, batch_id, stage, instance_status, pages, reviewed,
             segments, segments_reviewed,
             created_at, submitted_at, ended_at, anthropic_ended_at, checks, steps,

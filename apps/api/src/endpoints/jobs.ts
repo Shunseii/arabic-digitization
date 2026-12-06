@@ -138,6 +138,11 @@ const FailedMessage = Schema.Struct({
 // Newest unresolved failed messages listed.
 const FAILED_SHOWN = 10;
 
+// Waiting pages and segments counted, oldest first, each: past this the
+// counts read as "at least" (waiting_capped), so a backlog of thousands
+// doesn't make each refresh read thousands of rows.
+export const WAITING_SCANNED = 1_000;
+
 const WaitingVideo = Schema.Struct({
   video_id: Schema.String,
   title: Schema.String,
@@ -181,6 +186,9 @@ export const Jobs = HttpApiEndpoint.get("jobs", "/api/jobs", {
         description: "Lecture videos with segments waiting for a batch",
       }),
       recent: Schema.Array(ReviewBatch),
+      waiting_capped: Schema.Boolean.annotate({
+        description: `True when more than ${WAITING_SCANNED} pages or segments wait: the waiting counts then cover the oldest ${WAITING_SCANNED} of each`,
+      }),
     }),
   }),
 }).annotate(OpenApi.Summary, "Running OCR and review work");
@@ -318,11 +326,15 @@ export const jobs: EndpointHandler<typeof Jobs> = () =>
                FROM review_batches ORDER BY created_at DESC LIMIT ?`,
         ).bind(RECENT_BATCHES),
         env.DB.prepare(
-          `SELECT q.book_id, b.title, COUNT(*) AS pages, SUM(q.attempts > 0) AS retrying
-               FROM review_queue q JOIN books b ON b.id = q.book_id
-              WHERE q.instance_id IS NULL
-              GROUP BY q.book_id`,
-        ),
+          // The oldest waiting pages through idx_review_queue_instance,
+          // counted before the join so each book row is read once.
+          `SELECT q.book_id, b.title, q.pages, q.retrying
+             FROM (SELECT book_id, COUNT(*) AS pages, SUM(attempts > 0) AS retrying
+                     FROM (SELECT book_id, attempts FROM review_queue
+                            WHERE instance_id IS NULL ORDER BY queued_at LIMIT ?)
+                    GROUP BY book_id) q
+             JOIN books b ON b.id = q.book_id`,
+        ).bind(WAITING_SCANNED),
         // Both through the partial index on unresolved rows.
         env.DB.prepare(
           "SELECT COUNT(*) AS n FROM failed_messages WHERE resolved_at IS NULL",
@@ -341,12 +353,15 @@ export const jobs: EndpointHandler<typeof Jobs> = () =>
           // Counted before the join, so each video row is read once.
           `SELECT q.video_id, v.title, q.segments, q.retrying
              FROM (SELECT video_id, COUNT(*) AS segments, SUM(attempts > 0) AS retrying
-                     FROM segment_review_queue WHERE instance_id IS NULL
+                     FROM (SELECT video_id, attempts FROM segment_review_queue
+                            WHERE instance_id IS NULL ORDER BY queued_at LIMIT ?)
                     GROUP BY video_id) q
              JOIN videos v ON v.id = q.video_id`,
-        ),
+        ).bind(WAITING_SCANNED),
       ]),
     );
+    const waitingVideos = (waitingVideoRows?.results ??
+      []) as (typeof WaitingVideo.Type)[];
     const states = (stateRows?.results ?? []) as StateCountRow[];
     const runs = (runRows?.results ?? []) as RecentRunRow[];
     const problems = (problemRows?.results ?? []) as ProblemRow[];
@@ -553,9 +568,12 @@ export const jobs: EndpointHandler<typeof Jobs> = () =>
         review: {
           in_flight: inFlight,
           waiting,
-          waiting_videos: (waitingVideoRows?.results ??
-            []) as (typeof WaitingVideo.Type)[],
+          waiting_videos: waitingVideos,
           recent,
+          waiting_capped:
+            waiting.reduce((n, w) => n + w.pages, 0) >= WAITING_SCANNED ||
+            waitingVideos.reduce((n, w) => n + w.segments, 0) >=
+              WAITING_SCANNED,
         },
       },
     });

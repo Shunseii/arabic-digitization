@@ -270,9 +270,10 @@ const waitingNote = (review: JobsResponse["review"]): string | null => {
     segments > 0 &&
       `${plural({ n: segments, one: "segment", many: "segments" })} in ${plural({ n: videos.length, one: "video", many: "videos" })}`,
   ].filter(Boolean);
-  return parts.length > 0
-    ? `Waiting for the next batch: ${parts.join(", ")}.`
-    : null;
+  if (parts.length === 0) return null;
+  return review.waiting_capped
+    ? `Waiting for the next batch: at least ${parts.join(", ")}.`
+    : `Waiting for the next batch: ${parts.join(", ")}.`;
 };
 
 const ReviewBatches = ({ review }: { review: JobsResponse["review"] }) => {

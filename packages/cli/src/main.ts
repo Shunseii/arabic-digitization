@@ -1554,7 +1554,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
           ...(review.waiting.length === 0
             ? []
             : [
-                "Waiting for the next batch",
+                `Waiting for the next batch${review.waiting_capped ? " (counts cover the oldest 1,000 pages and 1,000 segments)" : ""}`,
                 ...review.waiting.map(
                   (w) =>
                     `  ${w.pages} pages  ${w.title}  (${w.book_id})${w.retrying ? `  ${w.retrying} retrying` : ""}`,

@@ -382,6 +382,11 @@ export interface JobsResponse {
     }[];
     /** The last 10 finished batches. */
     recent: ReviewBatchJob[];
+    /**
+     * More than 1,000 pages or segments wait: the waiting counts cover the
+     * oldest 1,000 of each. Absent from older APIs.
+     */
+    waiting_capped?: boolean;
   };
 }
 

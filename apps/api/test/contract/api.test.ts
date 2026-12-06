@@ -2129,12 +2129,12 @@ describe("page review", () => {
       run_started: true,
       instance_id: expect.stringMatching(ON_DEMAND_ID),
     });
-    // One D1 round trip; two rows written (the queue row, WITHOUT ROWID, and
-    // its idx_review_queue_book entry).
+    // One D1 round trip; three rows written (the queue row, WITHOUT ROWID,
+    // and its idx_review_queue_book and idx_review_queue_instance entries).
     expect(counts).toMatchObject({
       d1RoundTrips: 1,
       d1Queries: 4,
-      d1RowsWritten: 2,
+      d1RowsWritten: 3,
       workflowCreates: 1,
       r2Reads: 0,
       queueSends: 0,
