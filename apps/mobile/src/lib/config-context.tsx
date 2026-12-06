@@ -53,8 +53,12 @@ export const ConfigProvider = ({ children }: { children: ReactNode }) => {
     [config, ready],
   );
 
+  // Screens read the stored config while rendering (e.g. a scan's image
+  // source), and a deep link can open one before the config has loaded.
   return (
-    <ConfigContext.Provider value={value}>{children}</ConfigContext.Provider>
+    <ConfigContext.Provider value={value}>
+      {ready ? children : null}
+    </ConfigContext.Provider>
   );
 };
 

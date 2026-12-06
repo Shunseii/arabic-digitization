@@ -104,7 +104,7 @@ const SegmentRow = ({
 export default function VideoScreen() {
   const insets = useSafeAreaInsets();
   const c = useColors();
-  const goBack = useGoBack("/");
+  const goBack = useGoBack("/?shelf=videos");
   const queryClient = useQueryClient();
   const { configured } = useConfigState();
   const { id = "", segment: focusId } = useLocalSearchParams<{

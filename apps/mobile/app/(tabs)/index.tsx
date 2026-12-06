@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import type { BookWithStatus, WorkWithCounts } from "@qiraa/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Redirect, useRouter } from "expo-router";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -182,7 +182,10 @@ export default function LibraryScreen() {
     enabled: configured,
   });
 
-  const [shelf, setShelf] = useState<Shelf>("books");
+  const params = useLocalSearchParams<{ shelf?: string }>();
+  const [shelf, setShelf] = useState<Shelf>(
+    params.shelf === "videos" ? "videos" : "books",
+  );
   const videosQuery = useQuery({
     queryKey: ["videos"],
     queryFn: api.listVideos,

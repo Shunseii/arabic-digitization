@@ -17,6 +17,7 @@ import {
   T,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useGoBack } from "@/lib/navigation";
 import { useColors } from "@/theme";
 
 const Stat = ({ value, label }: { value: string; label: string }) => (
@@ -33,6 +34,7 @@ export default function WorkDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const workId = id ?? "";
+  const goBack = useGoBack("/");
 
   const workQuery = useQuery({
     queryKey: ["work", workId],
@@ -60,7 +62,7 @@ export default function WorkDetailScreen() {
   const header = (
     <View style={{ paddingTop: insets.top }}>
       <Header
-        onLeft={() => router.back()}
+        onLeft={goBack}
         right={
           workQuery.data ? (
             <IconButton icon="edit-2" onPress={goToEdit} />
@@ -90,11 +92,7 @@ export default function WorkDetailScreen() {
             title="Couldn't load this work"
             body="Check your connection, then go back and try again."
             action={
-              <Button
-                label="Go back"
-                variant="secondary"
-                onPress={() => router.back()}
-              />
+              <Button label="Go back" variant="secondary" onPress={goBack} />
             }
           />
         </View>
