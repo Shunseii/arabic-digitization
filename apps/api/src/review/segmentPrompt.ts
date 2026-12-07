@@ -77,10 +77,27 @@ export function segmentReviewRequestParams({
 const SENTENCE_END = /[.?!؟…]["'”’»)\]]*$/;
 const CONTEXT_MAX_WORDS = 40;
 
+// Characters read from the end of a passage for its last sentence: enough
+// for CONTEXT_MAX_WORDS words, so a long passage isn't split whole.
+const TAIL_CHARS = 1_000;
+
+const wordsOf = (text: string) => text.trim().split(/\s+/).filter(Boolean);
+
+// The passage's last words, at least CONTEXT_MAX_WORDS + 1 of them when it
+// has that many (the extra one shows whether the first starts a sentence).
+function tailWords(text: string): string[] {
+  if (text.length > TAIL_CHARS) {
+    // The cut may land inside a word, so the tail's first word is dropped.
+    const tail = wordsOf(text.slice(-TAIL_CHARS)).slice(1);
+    if (tail.length > CONTEXT_MAX_WORDS) return tail;
+  }
+  return wordsOf(text);
+}
+
 // The last sentence of a passage (at most 40 words), for context before a
 // segment.
 export function lastSentence(text: string): string {
-  const words = text.trim().split(/\s+/).filter(Boolean);
+  const words = tailWords(text);
   let start = words.length - 1;
   while (start > 0 && !SENTENCE_END.test(words[start - 1] ?? "")) start--;
   return words
@@ -90,8 +107,10 @@ export function lastSentence(text: string): string {
 
 // The first sentence of a passage (at most 40 words), for context after it.
 export function firstSentence(text: string): string {
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  let end = 0;
-  while (end < words.length - 1 && !SENTENCE_END.test(words[end] ?? "")) end++;
-  return words.slice(0, Math.min(end + 1, CONTEXT_MAX_WORDS)).join(" ");
+  const words: string[] = [];
+  for (const [word] of text.matchAll(/\S+/g)) {
+    words.push(word);
+    if (SENTENCE_END.test(word) || words.length === CONTEXT_MAX_WORDS) break;
+  }
+  return words.join(" ");
 }

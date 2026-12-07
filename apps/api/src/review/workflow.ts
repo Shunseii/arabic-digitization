@@ -3,7 +3,7 @@
 //
 //   select       claim up to 100 waiting pages and 300 lecture video
 //                segments, open the review_batches row
-//   prepare-N    build their requests into R2, 25 pages (then 100 segments)
+//   prepare-N    build their requests into R2, 25 pages (then 50 segments)
 //                per step
 //   submit       create the batch and put its id on the row (stage
 //                'processing'); a retry adopts a batch an earlier attempt
@@ -17,7 +17,7 @@
 //   plan         what to apply for each page and segment (no queue message:
 //                each would cost 3 of the Free plan's 10,000 daily queue
 //                operations)
-//   apply-N      apply 8 pages or 4 segments (review/apply.ts,
+//   apply-N      apply 4 pages or 4 segments (review/apply.ts,
 //                applySegment.ts); a chunk that keeps failing is recorded as
 //                given up (give-up-N), never sent for review again
 //   finalize     stage 'applying' (or 'timed_out')

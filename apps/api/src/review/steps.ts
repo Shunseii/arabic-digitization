@@ -49,8 +49,9 @@ export const REVIEW_BATCH_PAGES = 100;
 // Lecture video segments per batch, on top of the pages: a segment is a short
 // text-only request, so a 2-hour lecture (~100 segments) fits one batch.
 export const REVIEW_BATCH_SEGMENTS = 300;
-// Segments per prepare step: their text is in D1, so no R2 read or signing.
-export const PREPARE_CHUNK_SEGMENTS = 100;
+// Segments per prepare step: their text is in D1, so no R2 read or signing,
+// but each request carries the segment prompt and its neighbours' sentences.
+export const PREPARE_CHUNK_SEGMENTS = 50;
 // Pages read, signed and serialized per prepare step, to stay well inside the
 // Free plan's 10 ms CPU per step.
 export const PREPARE_CHUNK_PAGES = 25;
@@ -385,10 +386,11 @@ export function prepareSegmentPart({
     const requests: string[] = [];
     const manifest: ManifestEntry[] = [];
     for (const row of eligible) {
-      const words = splitWords(row.text);
+      const uncertain = parseStoredIndexes(row.uncertain);
+      const words = uncertain.length > 0 ? splitWords(row.text) : [];
       const uncertainWords = [
         ...new Set(
-          parseStoredIndexes(row.uncertain).flatMap((i) => {
+          uncertain.flatMap((i) => {
             const word = words[i];
             return word ? [word] : [];
           }),
@@ -504,8 +506,35 @@ function findOwnBatch({
   });
 }
 
-// Create the batch from the stored request fragments (joined as text, never
-// parsed) and put its id on the instance's row (stage 'processing'). Safe to
+const utf8 = new TextEncoder();
+const BODY_START = utf8.encode('{"requests":[');
+const BODY_END = utf8.encode("]}");
+const BODY_COMMA = utf8.encode(",");
+
+// The batch create body, spliced from the parts' UTF-8 bytes: the parts are a
+// few MB for a full batch, and decoding them to a string and encoding the
+// joined string again cost several ms of CPU.
+export function batchBody(fragments: readonly Uint8Array[]): Uint8Array {
+  const pieces = [
+    BODY_START,
+    ...fragments.flatMap((fragment, i) =>
+      i === 0 ? [fragment] : [BODY_COMMA, fragment],
+    ),
+    BODY_END,
+  ];
+  const body = new Uint8Array(
+    pieces.reduce((total, piece) => total + piece.length, 0),
+  );
+  let offset = 0;
+  for (const piece of pieces) {
+    body.set(piece, offset);
+    offset += piece.length;
+  }
+  return body;
+}
+
+// Create the batch from the stored request fragments (spliced as bytes, never
+// decoded or parsed) and put its id on the instance's row (stage 'processing'). Safe to
 // retry: the row is marked 'submitting' before the create, so a retry knows
 // an earlier attempt may have created a batch and adopts it instead of
 // creating a second one.
@@ -563,14 +592,12 @@ export function submitBatch({
       ),
     );
     const keys = reviewKeys(instanceId);
-    const fragments: string[] = [];
+    const fragments: Uint8Array[] = [];
     for (let index = 0; index < parts; index++) {
-      const fragment = yield* bucket.getText(keys.part(index));
-      if (fragment) fragments.push(fragment);
+      const fragment = yield* bucket.getBytes(keys.part(index));
+      if (fragment && fragment.bytes.length > 0) fragments.push(fragment.bytes);
     }
-    const batchId = yield* batches.create(
-      `{"requests":[${fragments.join(",")}]}`,
-    );
+    const batchId = yield* batches.create(batchBody(fragments));
     const submittedAt = clock.now();
     yield* recordBatch({ instanceId, batchId, pages, segments, submittedAt });
     return { batchId, submittedAt };
@@ -909,9 +936,9 @@ export function planApplies({
 // 8 rows read and 9 written; a segment 5 queries, 14 read and 9 written. On
 // fakes in Node (review.test.ts, videos-flow.test.ts) a page takes about
 // 0.8 ms of CPU and a segment 1.5 ms; each also makes one search-index call.
-// A 100-page, 300-segment batch takes 13 + 75 apply steps of the Workflow's
-// 1,024.
-export const APPLY_CHUNK = { page: 8, segment: 4 } as const;
+// A 100-page, 300-segment batch takes 25 + 75 apply steps of the Workflow's
+// 1,024 (test/review-cpu.test.ts times every step of one).
+export const APPLY_CHUNK = { page: 4, segment: 4 } as const;
 
 // The plan in step-sized chunks of one kind each, pages first.
 export function applyChunks(

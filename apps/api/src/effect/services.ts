@@ -419,9 +419,9 @@ export interface BatchStatus {
 }
 
 export interface AnthropicBatchesShape {
-  // `body` is the request JSON as text: built from stored parts and sent
-  // without being parsed again.
-  readonly create: (body: string) => Effect.Effect<string, TransportError>;
+  // `body` is the request JSON as UTF-8 bytes: spliced from stored parts and
+  // sent without being decoded or parsed again.
+  readonly create: (body: Uint8Array) => Effect.Effect<string, TransportError>;
   readonly retrieve: (
     batchId: string,
   ) => Effect.Effect<BatchStatus, TransportError>;

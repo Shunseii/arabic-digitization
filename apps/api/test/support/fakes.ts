@@ -187,35 +187,48 @@ export class FakeBucket {
 
 // Message Batches that answer from a script and record what was sent.
 export class FakeBatches {
-  readonly created: string[] = [];
+  // Each created batch's body, decoded only when a test reads it.
+  private readonly bodies: Uint8Array[] = [];
   readonly retrieved: string[] = [];
   // Batches the list call returns besides the ones created here (another
   // workspace user's, for instance).
   readonly others: BatchSummary[] = [];
-  private readonly listed: BatchSummary[] = [];
+  private readonly listed: {
+    id: string;
+    createdAt: number;
+    body: Uint8Array;
+  }[] = [];
   statuses: BatchStatus[] = [];
   results: Uint8Array = new Uint8Array();
 
   constructor(private readonly clock: { now: () => number }) {}
 
+  get created(): string[] {
+    return this.bodies.map((body) => new TextDecoder().decode(body));
+  }
+
   readonly service: AnthropicBatchesShape = {
     create: (body) =>
       Effect.sync(() => {
-        this.created.push(body);
-        const id = `msgbatch_${this.created.length}`;
-        const { requests } = JSON.parse(body) as { requests: unknown[] };
-        this.listed.push({
-          id,
-          createdAt: this.clock.now(),
-          requests: requests.length,
-        });
+        this.bodies.push(body);
+        const id = `msgbatch_${this.bodies.length}`;
+        this.listed.push({ id, createdAt: this.clock.now(), body });
         return id;
       }),
     list: () =>
       Effect.sync(() =>
-        [...this.listed, ...this.others].sort(
-          (a, b) => b.createdAt - a.createdAt,
-        ),
+        [
+          ...this.listed.map(({ id, createdAt, body }) => ({
+            id,
+            createdAt,
+            requests: (
+              JSON.parse(new TextDecoder().decode(body)) as {
+                requests: unknown[];
+              }
+            ).requests.length,
+          })),
+          ...this.others,
+        ].sort((a, b) => b.createdAt - a.createdAt),
       ),
     retrieve: (batchId) =>
       Effect.suspend(() => {
