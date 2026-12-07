@@ -379,6 +379,37 @@ describe("backfill page review state (0017)", () => {
   });
 });
 
+describe("backfill video review cost (0020)", () => {
+  it("totals each video's segment reviews, leaving unreviewed videos null", () => {
+    const dir = join(import.meta.dirname, "../migrations");
+    const sqlite = new DatabaseSync(":memory:");
+    for (const file of readdirSync(dir)
+      .sort()
+      .filter((f) => f < "0020")) {
+      sqlite.exec(readFileSync(join(dir, file), "utf8"));
+    }
+    sqlite.exec(`
+      INSERT INTO videos (id, youtube_id, url, title, duration_ms, status, created_at, updated_at)
+        VALUES ('reviewed', 'y1', 'u', 'T', 1, 'done', 1, 1),
+               ('unbilled', 'y2', 'u', 'T', 1, 'done', 1, 1),
+               ('never', 'y3', 'u', 'T', 1, 'done', 1, 1);
+      INSERT INTO segment_reviews (segment_id, batch_id, video_id, created_at, model, effort, status, cost_usd)
+        VALUES ('s1', 'm1', 'reviewed', 1, 'claude-opus-5-5', 'low', 'applied', 0.05),
+               ('s2', 'm1', 'reviewed', 1, 'claude-opus-5-5', 'low', 'no_changes', 0.033),
+               ('s1', 'm2', 'reviewed', 2, 'claude-opus-5-5', 'low', 'expired', 0),
+               ('s3', 'm1', 'unbilled', 1, 'claude-opus-5-5', 'low', 'expired', 0);
+    `);
+    sqlite.exec(readFileSync(join(dir, "0020_video_review_cost.sql"), "utf8"));
+    const rows = sqlite
+      .prepare("SELECT id, review_cost_usd FROM videos ORDER BY id")
+      .all() as { id: string; review_cost_usd: number | null }[];
+    expect(rows.map((r) => r.id)).toEqual(["never", "reviewed", "unbilled"]);
+    expect(rows[0]?.review_cost_usd).toBeNull();
+    expect(rows[1]?.review_cost_usd).toBeCloseTo(0.083, 12);
+    expect(rows[2]?.review_cost_usd).toBeNull();
+  });
+});
+
 describe("backfill", () => {
   it("rolls up existing OCR runs, pre-history pages and reviews", () => {
     const dir = join(import.meta.dirname, "../migrations");

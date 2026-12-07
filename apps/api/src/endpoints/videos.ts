@@ -151,6 +151,7 @@ export const videoCreate: EndpointHandler<typeof VideoCreate> = ({ payload }) =>
       word_count: 0,
       review_enabled: 1,
       transcribe_cost_usd: null,
+      review_cost_usd: null,
       created_at: now,
       updated_at: now,
       chapters: null,

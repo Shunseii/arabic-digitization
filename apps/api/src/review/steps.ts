@@ -906,7 +906,7 @@ export function planApplies({
 // Items applied per Workflow step, sized so a step stays well inside the
 // Free plan's 10 ms of CPU and 50 D1 queries (a D1 batch counts once). On
 // real D1 (test/contract/review-apply.test.ts) a full page takes 4 queries,
-// 8 rows read and 9 written; a segment 5 queries, 13 read and 8 written. On
+// 8 rows read and 9 written; a segment 5 queries, 14 read and 9 written. On
 // fakes in Node (review.test.ts, videos-flow.test.ts) a page takes about
 // 0.8 ms of CPU and a segment 1.5 ms; each also makes one search-index call.
 // A 100-page, 300-segment batch takes 13 + 75 apply steps of the Workflow's

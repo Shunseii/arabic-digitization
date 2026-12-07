@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import { VIDEO_STATUS_LABEL, type Video } from "@qiraa/shared";
+import { usd2, VIDEO_STATUS_LABEL, type Video, videoCost } from "@qiraa/shared";
 import { useRouter } from "expo-router";
 import { Fragment } from "react";
 import { Pressable, View } from "react-native";
@@ -13,6 +13,11 @@ import {
 } from "@/components/ui";
 import { VIDEO_STATUS_TONE, videoMeta } from "@/lib/videos";
 import { useColors } from "@/theme";
+
+const totalCost = (video: Video): string | null => {
+  const cost = videoCost(video);
+  return cost ? usd2(cost.totalUsd) : null;
+};
 
 const VideoRow = ({ video }: { video: Video }) => {
   const c = useColors();
@@ -40,7 +45,7 @@ const VideoRow = ({ video }: { video: Video }) => {
             tone={VIDEO_STATUS_TONE[video.status]}
           />
           <T variant="small" className="flex-1 text-ink-3" numberOfLines={1}>
-            {videoMeta(video)}
+            {[videoMeta(video), totalCost(video)].filter(Boolean).join(" · ")}
           </T>
         </View>
       </View>

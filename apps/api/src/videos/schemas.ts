@@ -38,6 +38,10 @@ export const Video = Schema.Struct({
       "Opus review on (the default): the segments get a text-only correction in the next review batches",
   }),
   transcribe_cost_usd: Schema.NullOr(Schema.Number),
+  review_cost_usd: Schema.NullOr(Schema.Number).annotate({
+    description:
+      "Opus review spend on the video's segments so far; null until one is billed",
+  }),
   created_at: Schema.Int,
   updated_at: Schema.Int,
 });
@@ -86,7 +90,7 @@ export const QueuedSegment = Schema.Struct({
 });
 
 export const VIDEO_COLUMNS =
-  "id, youtube_id, url, title, channel, duration_ms, published_at, status, error, work_id, segment_count, word_count, review_enabled, transcribe_cost_usd, created_at, updated_at";
+  "id, youtube_id, url, title, channel, duration_ms, published_at, status, error, work_id, segment_count, word_count, review_enabled, transcribe_cost_usd, review_cost_usd, created_at, updated_at";
 
 export type VideoRow = Omit<typeof Video.Type, "review_enabled"> & {
   review_enabled: number;
@@ -109,6 +113,7 @@ export const toVideo = (row: VideoRow): typeof Video.Type => ({
   word_count: row.word_count,
   review_enabled: row.review_enabled === 1,
   transcribe_cost_usd: row.transcribe_cost_usd,
+  review_cost_usd: row.review_cost_usd,
   created_at: row.created_at,
   updated_at: row.updated_at,
 });

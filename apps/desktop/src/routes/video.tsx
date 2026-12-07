@@ -2,8 +2,11 @@ import {
   formatTimestamp,
   type SegmentSummary,
   segmentReviewState,
+  usd4,
   VIDEO_STATUS_LABEL,
   type VideoDetail,
+  videoCost,
+  videoCostDetail,
   youtubeAt,
 } from "@qiraa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -83,6 +86,14 @@ const SegmentRow = ({
         )}
         {segment.text_edited_at !== null && (
           <span className="text-xs text-ink-3">Edited by hand</span>
+        )}
+        {segment.review_cost_usd !== null && (
+          <span
+            title="What this segment's reviews cost"
+            className="text-xs tabular-nums text-ink-3"
+          >
+            {usd4(segment.review_cost_usd)}
+          </span>
         )}
       </div>
       <p
@@ -251,6 +262,7 @@ export const VideoScreen = () => {
         </div>
       </>
     );
+  const cost = videoCost(video);
 
   const unreviewed = segments.filter(
     (s) => s.review_status === null && !queue.has(s.id),
@@ -272,7 +284,13 @@ export const VideoScreen = () => {
             <StatusPill tone={VIDEO_STATUS_TONE[video.status]}>
               {VIDEO_STATUS_LABEL[video.status]}
             </StatusPill>
-            {[videoMeta(video), video.channel].filter(Boolean).join(" · ")}
+            {[
+              videoMeta(video),
+              cost ? videoCostDetail(cost) : null,
+              video.channel,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
         }
         actions={

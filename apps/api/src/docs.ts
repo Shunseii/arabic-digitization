@@ -358,7 +358,10 @@ POST /api/videos
   work_id doesn't exist.
   Video = { id, youtube_id, url, title, channel, duration_ms, published_at,
             status, error, work_id, segment_count, word_count, review_enabled,
-            transcribe_cost_usd, created_at, updated_at }
+            transcribe_cost_usd, review_cost_usd, created_at, updated_at }
+  // transcribe_cost_usd: what transcription cost (ElevenLabs); null until
+  // done. review_cost_usd: Opus review spend on its segments so far, null
+  // until one is billed. The video's total is the two added.
 
 GET /api/videos[?work=<workId>]
   200 -> { success, videos: [ Video ] }   (newest first)

@@ -958,7 +958,10 @@ export interface Video {
   word_count: number;
   /** Opus review on (the default). */
   review_enabled: boolean;
+  /** ElevenLabs transcription; null until it is done. */
   transcribe_cost_usd: number | null;
+  /** Opus review of its segments so far; null until one is billed. */
+  review_cost_usd: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -967,6 +970,44 @@ export interface VideoChapter {
   start_ms: number;
   title: string;
 }
+
+/** What a video has cost: its transcription plus its segments' reviews. */
+export interface VideoCost {
+  totalUsd: number;
+  transcribeUsd: number;
+  reviewUsd: number;
+}
+
+/** Null while nothing has been billed for the video. */
+export const videoCost = (
+  video: Pick<Video, "transcribe_cost_usd" | "review_cost_usd">,
+): VideoCost | null => {
+  // An older API sends no review_cost_usd.
+  const review = video.review_cost_usd ?? null;
+  if (video.transcribe_cost_usd === null && review === null) return null;
+  const transcribeUsd = video.transcribe_cost_usd ?? 0;
+  const reviewUsd = review ?? 0;
+  return { totalUsd: transcribeUsd + reviewUsd, transcribeUsd, reviewUsd };
+};
+
+/** A video's spend, to the cent: "$0.26". */
+export const usd2 = (n: number): string => `$${n.toFixed(2)}`;
+
+/** One segment's spend, to a hundredth of a cent: "$0.0042". */
+export const usd4 = (n: number): string => `$${n.toFixed(4)}`;
+
+/**
+ * "$0.26 ($0.18 transcription + $0.08 review)", or the one kind alone when
+ * only one was billed ("$0.18 transcription").
+ */
+export const videoCostDetail = (cost: VideoCost): string => {
+  const parts = [
+    cost.transcribeUsd > 0 ? `${usd2(cost.transcribeUsd)} transcription` : null,
+    cost.reviewUsd > 0 ? `${usd2(cost.reviewUsd)} review` : null,
+  ].filter((part): part is string => part !== null);
+  if (parts.length < 2) return parts[0] ?? usd2(cost.totalUsd);
+  return `${usd2(cost.totalUsd)} (${parts.join(" + ")})`;
+};
 
 export interface VideoDetail extends Video {
   chapters: VideoChapter[] | null;

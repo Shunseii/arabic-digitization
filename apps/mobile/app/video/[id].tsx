@@ -3,8 +3,11 @@ import {
   formatTimestamp,
   type SegmentSummary,
   segmentReviewState,
+  usd4,
   VIDEO_STATUS_LABEL,
   type VideoDetail,
+  videoCost,
+  videoCostDetail,
   youtubeAt,
 } from "@qiraa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -93,6 +96,11 @@ const SegmentRow = ({
             Edited
           </T>
         ) : null}
+        {segment.review_cost_usd !== null ? (
+          <T variant="caption" className="ml-auto font-body text-ink-3">
+            {usd4(segment.review_cost_usd)}
+          </T>
+        ) : null}
       </View>
       <T variant="arBody" selectable>
         {segment.text}
@@ -120,6 +128,7 @@ export default function VideoScreen() {
     enabled: configured && id.length > 0,
   });
   const video = query.data?.video;
+  const cost = video ? videoCost(video) : null;
   const queue = useMemo(
     () =>
       new Map(
@@ -290,6 +299,11 @@ export default function VideoScreen() {
                 </T>
               ) : null}
             </View>
+            {cost ? (
+              <T variant="small" className="text-ink-3">
+                {videoCostDetail(cost)}
+              </T>
+            ) : null}
             {video.status === "failed" ? (
               <Card className="mt-2 gap-3 p-4">
                 <T variant="bodyStrong" className="text-danger">

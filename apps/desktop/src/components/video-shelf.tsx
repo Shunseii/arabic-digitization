@@ -1,4 +1,4 @@
-import { VIDEO_STATUS_LABEL, type Video } from "@qiraa/shared";
+import { usd2, VIDEO_STATUS_LABEL, type Video, videoCost } from "@qiraa/shared";
 import {
   ChevronRight,
   CloudOff,
@@ -13,6 +13,11 @@ import { Button, EmptyState, Skeleton, StatusPill } from "@/components/ui";
 import { errorMessage } from "@/lib/errors";
 import { ago } from "@/lib/format";
 import { VIDEO_STATUS_TONE, videoMeta } from "@/lib/videos";
+
+const totalCost = (video: Video): string | null => {
+  const cost = videoCost(video);
+  return cost ? usd2(cost.totalUsd) : null;
+};
 
 const VideoRow = ({ video }: { video: Video }) => (
   <Link
@@ -30,7 +35,12 @@ const VideoRow = ({ video }: { video: Video }) => (
         {video.title}
       </span>
       <span className="truncate text-small text-ink-2">
-        {[videoMeta(video), `added ${ago(video.created_at)}`, video.channel]
+        {[
+          videoMeta(video),
+          totalCost(video),
+          `added ${ago(video.created_at)}`,
+          video.channel,
+        ]
           .filter(Boolean)
           .join(" · ")}
       </span>

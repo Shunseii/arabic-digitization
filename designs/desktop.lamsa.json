@@ -10075,7 +10075,7 @@
       "type": "frame"
     },
     "9YA1IzO7": {
-      "content": "8:03 · 7 segments ·",
+      "content": "8:03 · 7 segments · $0.04 ($0.03 transcription + $0.01 review) ·",
       "index": "a01",
       "name": "Meta",
       "parentId": "sPOxU5xU",
@@ -17135,6 +17135,21 @@
       },
       "type": "instance"
     },
+    "GMUpeDIo": {
+      "content": "$0.0019",
+      "index": "a01Va",
+      "name": "Cost",
+      "parentId": "HaEDlwrU",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-variant-numeric": "tabular-nums",
+        "font-weight": 400,
+        "line-height": 1.45
+      },
+      "type": "text"
+    },
     "GMginD6D": {
       "index": "a1",
       "name": "Before and after",
@@ -23764,7 +23779,7 @@
       "type": "frame"
     },
     "N4k7pjtx": {
-      "content": "8:03 · 7 segments ·",
+      "content": "8:03 · 7 segments · $0.04 ($0.03 transcription + $0.01 review) ·",
       "index": "a01",
       "name": "Meta",
       "parentId": "Fifm4Ogq",
@@ -43815,7 +43830,7 @@
       "type": "instance"
     },
     "iBGcy3Fs": {
-      "content": "8:03 · 7 segments · added 2 h ·",
+      "content": "8:03 · 7 segments · $0.04 · added 2 h ·",
       "index": "a00",
       "name": "Meta",
       "parentId": "P2oUO0oe",
@@ -48438,6 +48453,21 @@
       },
       "type": "text"
     },
+    "mQ6ftYQH": {
+      "content": "$0.0018",
+      "index": "a01Va",
+      "name": "Cost",
+      "parentId": "INO6fnpL",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-variant-numeric": "tabular-nums",
+        "font-weight": 400,
+        "line-height": 1.45
+      },
+      "type": "text"
+    },
     "mQWZrNo7": {
       "index": "a1",
       "name": "Skeleton",
@@ -51032,7 +51062,7 @@
       "type": "instance"
     },
     "p02687f9": {
-      "content": "1:12:40 · 46 segments · added 1 d ·",
+      "content": "1:12:40 · 46 segments · $0.30 · added 1 d ·",
       "index": "a00",
       "name": "Meta",
       "parentId": "VKGVzvB9",
@@ -54686,6 +54716,21 @@
         "padding": "{spacing.6}"
       },
       "type": "frame"
+    },
+    "sb7Pk8qC": {
+      "content": "$0.0021",
+      "index": "a01Va",
+      "name": "Cost",
+      "parentId": "Vg7J4SwU",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-variant-numeric": "tabular-nums",
+        "font-weight": 400,
+        "line-height": 1.45
+      },
+      "type": "text"
     },
     "sbDkEmza": {
       "index": "a1",
@@ -61305,6 +61350,21 @@
         "font-weight": 400,
         "line-height": 1.45,
         "margin-left": "auto"
+      },
+      "type": "text"
+    },
+    "zZ9hPXVg": {
+      "content": "$0.0024",
+      "index": "a01Va",
+      "name": "Cost",
+      "parentId": "MmyduUfa",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-variant-numeric": "tabular-nums",
+        "font-weight": 400,
+        "line-height": 1.45
       },
       "type": "text"
     },

@@ -397,6 +397,20 @@ const reviewRows = (world: TestWorld) =>
     revision_id: number | null;
   }[];
 
+const videoReviewCost = (world: TestWorld) =>
+  (
+    world.sqlite.prepare("SELECT review_cost_usd FROM videos").get() as {
+      review_cost_usd: number | null;
+    }
+  ).review_cost_usd;
+
+const segmentReviewSpend = (world: TestWorld) =>
+  (
+    world.sqlite
+      .prepare("SELECT SUM(cost_usd) AS total FROM segment_reviews")
+      .get() as { total: number }
+  ).total;
+
 // Replaces one word of a segment (a misheard word), keeping the count.
 const fixWord = (text: string) => {
   const words = splitWords(text);
@@ -634,6 +648,33 @@ describe("segment review apply steps", () => {
         .prepare("SELECT calls FROM spend_daily WHERE kind = 'review'")
         .get(),
     ).toEqual({ calls: chunk.length });
+    // The video's running total counted each item once, retry included.
+    expect(videoReviewCost(world)).toBeCloseTo(segmentReviewSpend(world), 12);
+  });
+
+  it("keeps the video's review total equal to its segments' reviews", async () => {
+    const { world, messages } = await reviewSegments({
+      answer: (s) =>
+        s.idx % 2
+          ? succeeded({
+              segmentId: s.id,
+              text: `<transcript>${s.text}</transcript>`,
+            })
+          : succeeded({
+              segmentId: s.id,
+              text: `<transcript>${fixWord(s.text)}</transcript>`,
+            }),
+    });
+    expect(videoReviewCost(world)).toBeNull();
+    for (const chunk of applyChunks(messages)) {
+      await run(world, applyChunk(chunk));
+    }
+    // Applying the same results again (a replayed step) adds nothing.
+    for (const chunk of applyChunks(messages)) {
+      await run(world, applyChunk(chunk));
+    }
+    expect(segmentReviewSpend(world)).toBeGreaterThan(0);
+    expect(videoReviewCost(world)).toBeCloseTo(segmentReviewSpend(world), 12);
   });
 
   it("records a chunk it gave up on without queueing it for review again", async () => {

@@ -158,6 +158,12 @@ export function applySegmentReview(
               },
               onlyIf: notRecorded,
             }),
+            // The video's running total, which the list and detail show.
+            statement(
+              `UPDATE videos SET review_cost_usd = COALESCE(review_cost_usd, 0) + ?
+                WHERE id = ? AND ${notRecorded.sql}`,
+              [reviewCostUsd(usage), videoId, ...notRecorded.params],
+            ),
           ]
         : [];
 

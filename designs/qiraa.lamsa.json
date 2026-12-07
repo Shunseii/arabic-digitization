@@ -2930,15 +2930,20 @@
       "type": "frame"
     },
     "2uhnyuiq": {
-      "content": "48:12 · 41 segments",
+      "content": "48:12 · 41 segments · $0.21",
       "index": "a1",
       "parentId": "ZTiPxhRS",
       "style": {
         "color": "{color.ink-3}",
+        "flex": 1,
         "font-family": "{font.body}",
         "font-size": 12,
         "font-weight": 400,
-        "line-height": 1.35
+        "line-height": 1.35,
+        "min-width": 0,
+        "overflow": "hidden",
+        "text-overflow": "ellipsis",
+        "white-space": "nowrap"
       },
       "type": "text"
     },
@@ -18762,6 +18767,22 @@
       },
       "type": "frame"
     },
+    "GPJjvcvo": {
+      "content": "$0.0014",
+      "index": "a2Va",
+      "name": "Cost",
+      "parentId": "98qMe0OL",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-variant-numeric": "tabular-nums",
+        "font-weight": 400,
+        "line-height": 1.35,
+        "margin-left": "auto"
+      },
+      "type": "text"
+    },
     "GQvvyPog": {
       "index": "a1",
       "name": "Book · 1",
@@ -27109,6 +27130,22 @@
       },
       "type": "frame"
     },
+    "O5MaYdnC": {
+      "content": "$0.0012",
+      "index": "a2Va",
+      "name": "Cost",
+      "parentId": "8c9EznF5",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-variant-numeric": "tabular-nums",
+        "font-weight": 400,
+        "line-height": 1.35,
+        "margin-left": "auto"
+      },
+      "type": "text"
+    },
     "O5rhEkbY": {
       "index": "a0",
       "name": "Actions",
@@ -28811,7 +28848,7 @@
         "flex-direction": "column",
         "flex-shrink": 0,
         "gap": 8,
-        "padding": "0 4px"
+        "padding": "0 4px 12px"
       },
       "type": "frame"
     },
@@ -29260,6 +29297,22 @@
         "font-size": 12,
         "font-weight": 500,
         "line-height": 1.35
+      },
+      "type": "text"
+    },
+    "QEfKkSEL": {
+      "content": "$0.0012",
+      "index": "a2Va",
+      "name": "Cost",
+      "parentId": "ChtpFCiP",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-variant-numeric": "tabular-nums",
+        "font-weight": 400,
+        "line-height": 1.35,
+        "margin-left": "auto"
       },
       "type": "text"
     },
@@ -35084,6 +35137,22 @@
       },
       "type": "text"
     },
+    "VG5sk7kP": {
+      "content": "$0.0014",
+      "index": "a2Va",
+      "name": "Cost",
+      "parentId": "DAk4PlfS",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-variant-numeric": "tabular-nums",
+        "font-weight": 400,
+        "line-height": 1.35,
+        "margin-left": "auto"
+      },
+      "type": "text"
+    },
     "VHuAYs4u": {
       "icon": "signal",
       "index": "a2",
@@ -37982,6 +38051,20 @@
         "font-family": "{font.body}",
         "font-size": 17,
         "font-weight": 600,
+        "line-height": 1.35
+      },
+      "type": "text"
+    },
+    "XvaFPP0s": {
+      "content": "$0.21 ($0.16 transcription + $0.05 review)",
+      "index": "a1Va",
+      "name": "Cost",
+      "parentId": "Pds4KDEs",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 13,
+        "font-weight": 400,
         "line-height": 1.35
       },
       "type": "text"
@@ -51869,6 +51952,22 @@
       },
       "type": "frame"
     },
+    "kWQP02Se": {
+      "content": "$0.0012",
+      "index": "a2Va",
+      "name": "Cost",
+      "parentId": "UtM0R1Vo",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-variant-numeric": "tabular-nums",
+        "font-weight": 400,
+        "line-height": 1.35,
+        "margin-left": "auto"
+      },
+      "type": "text"
+    },
     "kYdZB4MA": {
       "index": "a3",
       "name": "Line",
@@ -53922,6 +54021,20 @@
       },
       "type": "frame"
     },
+    "mEZnlJvD": {
+      "content": "$0.21 ($0.16 transcription + $0.05 review)",
+      "index": "a1Va",
+      "name": "Cost",
+      "parentId": "y06f8WQr",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 13,
+        "font-weight": 400,
+        "line-height": 1.35
+      },
+      "type": "text"
+    },
     "mFg4p7Ey": {
       "index": "a1",
       "name": "Home Indicator",
@@ -55261,6 +55374,20 @@
         "width": "66%"
       },
       "type": "frame"
+    },
+    "nSgpmcE2": {
+      "content": "$0.21 ($0.16 transcription + $0.05 review)",
+      "index": "a1Va",
+      "name": "Cost",
+      "parentId": "y6TSxxrC",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 13,
+        "font-weight": 400,
+        "line-height": 1.35
+      },
+      "type": "text"
     },
     "nUgyTsdW": {
       "index": "a1",
@@ -60496,6 +60623,22 @@
         "width": 26
       },
       "type": "frame"
+    },
+    "sE7TKVFH": {
+      "content": "$0.0014",
+      "index": "a2Va",
+      "name": "Cost",
+      "parentId": "jn9FoBIw",
+      "style": {
+        "color": "{color.ink-3}",
+        "font-family": "{font.body}",
+        "font-size": 12,
+        "font-variant-numeric": "tabular-nums",
+        "font-weight": 400,
+        "line-height": 1.35,
+        "margin-left": "auto"
+      },
+      "type": "text"
     },
     "sEp6JK9u": {
       "index": "a0",
@@ -66531,7 +66674,7 @@
         "flex-direction": "column",
         "flex-shrink": 0,
         "gap": 8,
-        "padding": "0 4px"
+        "padding": "0 4px 12px"
       },
       "type": "frame"
     },
@@ -66698,7 +66841,7 @@
         "flex-direction": "column",
         "flex-shrink": 0,
         "gap": 8,
-        "padding": "0 4px"
+        "padding": "0 4px 12px"
       },
       "type": "frame"
     },

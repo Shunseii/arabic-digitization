@@ -43,8 +43,11 @@ import {
   type TextHistoryResponse,
   type UpdateBookResponse,
   type UpdateVideoResponse,
+  usd4,
   VIDEO_STATUS_LABEL,
   type Video,
+  videoCost,
+  videoCostDetail,
   youtubeAt,
 } from "@qiraa/shared";
 import { authCommand, UsageError } from "./auth.ts";
@@ -357,6 +360,11 @@ const segmentPath = ({
   rest?: string;
 }) => videoPath(videoId, `/segments/${encodeURIComponent(segmentId)}${rest}`);
 
+const costOf = (v: Video): string | null => {
+  const cost = videoCost(v);
+  return cost ? `cost ${videoCostDetail(cost)}` : null;
+};
+
 const videoLine = (v: Video): string =>
   `${v.id}  ${v.title}  [${VIDEO_STATUS_LABEL[v.status].toLowerCase()}]\n    ${[
     v.channel,
@@ -365,9 +373,7 @@ const videoLine = (v: Video): string =>
       ? `${v.segment_count} segments, ${v.word_count} words`
       : null,
     `review ${v.review_enabled ? "on" : "off"}`,
-    v.transcribe_cost_usd != null
-      ? `transcribed ${usd(v.transcribe_cost_usd)}`
-      : null,
+    costOf(v),
     v.error ? `error: ${shortError(v.error)}` : null,
   ]
     .filter(Boolean)
@@ -948,7 +954,7 @@ const videoCommands: Record<string, (args: string[]) => Promise<void>> = {
             const review = segmentReviewLabel(s);
             return [
               ...(chapter ? [`\n## ${chapter}`] : []),
-              `\n[${s.idx}] ${formatTimestamp(s.start_ms)}  ${youtubeAt({ youtubeId: res.video.youtube_id, ms: s.start_ms })}  ${s.id}${review ? `  (${review})` : ""}`,
+              `\n[${s.idx}] ${formatTimestamp(s.start_ms)}  ${youtubeAt({ youtubeId: res.video.youtube_id, ms: s.start_ms })}  ${s.id}${review ? `  (${review})` : ""}${s.review_cost_usd !== null ? `  ${usd4(s.review_cost_usd)}` : ""}`,
               s.text,
             ];
           }),

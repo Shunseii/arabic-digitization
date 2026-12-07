@@ -404,6 +404,7 @@ describe("POST /api/videos", () => {
         "word_count",
         "review_enabled",
         "transcribe_cost_usd",
+        "review_cost_usd",
         "created_at",
         "updated_at",
       ].sort(),
